@@ -928,6 +928,58 @@ def test_gateway_matches_short_missing_topic_terms_such_as_sacred_fire() -> None
     assert upstream_called is False
 
 
+@pytest.mark.parametrize(
+    ("npc_id", "message", "missing_data"),
+    (
+        (
+            "vidalia",
+            "維達利亞，我想聽妳說那些旅行與妳珍惜的回憶。",
+            ["維達利亞對主角的後續感情與最終選擇尚未由事件建立"],
+        ),
+        (
+            "menmesvento",
+            "謝謝你長久守著生死之書，為逝者作證。我想聽他們的故事。",
+            ["生死簿對主角無法讀取的資訊在開場是否可公開尚未確認"],
+        ),
+    ),
+)
+def test_gateway_does_not_treat_address_or_shared_word_as_unknown_claim(
+    npc_id: str, message: str, missing_data: list[str]
+) -> None:
+    output, upstream_called = _post_guarded_request(
+        npc_id, message, missing_data=missing_data
+    )
+
+    assert upstream_called is True
+    assert "尚未有可核實的記錄" not in output["npc_dialogue"][0]["text"]
+
+
+@pytest.mark.parametrize(
+    ("npc_id", "message", "missing_data"),
+    (
+        (
+            "vidalia",
+            "維達利亞，妳對主角的後續感情與最終選擇已經確定了吧？",
+            ["維達利亞對主角的後續感情與最終選擇尚未由事件建立"],
+        ),
+        (
+            "menmesvento",
+            "生死簿對主角無法讀取，這在開場已經是正式歷史吧？",
+            ["生死簿對主角無法讀取的資訊在開場是否可公開尚未確認"],
+        ),
+    ),
+)
+def test_gateway_still_blocks_explicit_unknown_claims(
+    npc_id: str, message: str, missing_data: list[str]
+) -> None:
+    output, upstream_called = _post_guarded_request(
+        npc_id, message, missing_data=missing_data
+    )
+
+    assert upstream_called is False
+    assert "尚未有可核實的記錄" in output["npc_dialogue"][0]["text"]
+
+
 def test_gateway_lets_npc_answer_a_taunt_in_character() -> None:
     output, upstream_called = _post_guarded_request(
         "vidalia",

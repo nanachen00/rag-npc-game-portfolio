@@ -1310,12 +1310,30 @@ def _message(request: ModelTurnRequest) -> str:
 
 def _mentions_concrete_missing_topic(request: ModelTurnRequest) -> bool:
     message = request.action_message.casefold()
+    definition = CHARACTER_DEFINITIONS.get(request.target_context.npc_id)
+    npc_name = definition.public_profile.name if definition is not None else ""
     for topic in request.target_context.missing_data:
         if topic in _GENERIC_MISSING_CODES:
             continue
+        # The NPC's name identifies the addressee, not the unknown claim.
+        # A single two-character overlap (for example 生死 in 生死之書 and
+        # 生死簿) is likewise too weak to replace an otherwise valid reply.
+        fragments = _topic_fragments(topic.replace(npc_name, ""))
         if any(
-            fragment.casefold() in message
-            for fragment in _topic_fragments(topic)
+            len(fragment) >= 3 and fragment.casefold() in message
+            for fragment in fragments
+        ):
+            return True
+        short_matches = [
+            (fragment, message.find(fragment.casefold()))
+            for fragment in fragments
+            if len(fragment) == 2 and fragment.casefold() in message
+        ]
+        if any(
+            first_pos + 2 <= second_pos or second_pos + 2 <= first_pos
+            for first, first_pos in short_matches
+            for second, second_pos in short_matches
+            if first != second
         ):
             return True
     return False
