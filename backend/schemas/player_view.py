@@ -65,7 +65,7 @@ def project_navigation(state: GameState) -> PlayerNavigationView:
             if BORDER_RESOLUTION_IDS.intersection(state.story_progress.completed_choice_ids) and "memory_library" in routes else
             "兩地線索已帶回議會，可前往邊境廢墟與兩名旅人交談。"
             if "border_ruins" in routes else
-            "這條調查已完成。可探索另一條路線；正式後續章節尚未開放。"
+            "這條調查已完成。可從旅途地圖探索另一條路線。"
         )
     elif investigations:
         objective = "下一步：" + "／".join(c.label for c in investigations[:2]) + "。走近地標按 E 調查。"
