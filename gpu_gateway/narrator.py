@@ -258,6 +258,15 @@ def _proposed_axis_has_no_valid_stance(text: str) -> bool:
     return _axis_from_stance(proposed_axis, payload.get("stance", delta.get("stance")))[1] is None
 
 
+def _is_explicit_death_stance(request: NarrativeAIRequest) -> bool:
+    """Match the already authored, unambiguous death stance exactly."""
+
+    return request.target_npc_id == "menmesvento" and bool(re.fullmatch(
+        r"死亡讓生命有重量，沒有終點的輪迴只是逃避[。.!！]?",
+        request.player_message.replace(" ", ""),
+    ))
+
+
 def _expected_relation_sign_from_reason(
     response: NarrativeAIResponse,
     request: NarrativeAIRequest,
@@ -269,8 +278,7 @@ def _expected_relation_sign_from_reason(
     # This is an explicit, unambiguous endorsement of finite life in the
     # player's own words. Some model reasons paraphrase it without the exact
     # canonical terms below, then assign the opposite sign.
-    player_message = request.player_message.replace(" ", "")
-    if re.fullmatch(r"死亡讓生命有重量，沒有終點的輪迴只是逃避[。.!！]?", player_message):
+    if _is_explicit_death_stance(request):
         return 1
     reason = response.reason.replace(" ", "")
     positive_markers = (
@@ -346,6 +354,11 @@ class NarrativeAdapter:
             # full review still supplies relation and event decisions.
             axis = first_axis if reviewed and axis_confirmed and first_stance else 0
             relation = dict(result.delta.relation)
+            # A real preview judgement gave this explicit Menmesvento stance
+            # axis +3 yet relation 0. Keep the authored preference positive
+            # even when both model passes omit its relationship effect.
+            if _is_explicit_death_stance(request):
+                relation["menmesvento"] = max(6, relation.get("menmesvento", 0))
             # An isolated weather remark does not express Andre's interests.
             # This narrow guard prevents a model's spurious large score from
             # entering state without guessing at more ambiguous dialogue.
