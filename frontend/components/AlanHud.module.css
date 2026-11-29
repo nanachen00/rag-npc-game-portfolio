@@ -28,7 +28,10 @@
 .hud::after { bottom: -1px; left: -3px; border-bottom: 1px solid currentColor; border-left: 1px solid currentColor; }
 
 .header { display: flex; align-items: center; gap: 8px; color: #c1f0d1; font-size: 11px; }
+.headerLabel { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .headerStatus { margin-left: auto; color: #9cd8b5; font-size: 8px; letter-spacing: .14em; }
+.expandButton { display: none; margin-left: auto; padding: 2px 4px; border: 1px solid rgba(175, 226, 193, .48); color: #d8f3e1; background: rgba(35, 75, 61, .35); font: inherit; font-size: 10px; pointer-events: auto; cursor: pointer; }
+.expandButton:focus-visible { outline: 1px solid #fff6cf; }
 .signal { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }
 .signal i { display: block; width: 2px; background: currentColor; }
 .signal i:nth-child(1) { height: 4px; opacity: .55; }
@@ -63,6 +66,9 @@
 
 @media (max-width: 900px) {
   .hud { top: 19%; width: min(280px, 34vw); }
+  .compactAvailable:not(.expanded) { top: 10px; right: 125px; width: min(210px, calc(100vw - 250px)); padding: 9px 10px; }
+  .compactAvailable:not(.expanded) .details, .compactAvailable:not(.expanded) .headerStatus, .compactAvailable:not(.expanded) .signal { display: none; }
+  .compactAvailable .expandButton { display: inline-block; }
 }
 
 @media (max-width: 640px) {

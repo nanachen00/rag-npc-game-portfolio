@@ -756,7 +756,7 @@ export default function Home() {
       <section className="map-stage" aria-label={`斜俯視的${scene.region_name}遊戲地圖`}>
         {sessionId && <MinglinGame key={`${sessionId}:${scene.scene_id}:${sceneImageUrl}`} backgroundUrl={sceneImageUrl} sceneId={scene.scene_id} tilemapUrl={scene.tilemap_url} sceneName={scene.display_name} npcNames={Object.fromEntries(Object.entries(profiles).map(([id, profile]) => [id, profile.name])) as Record<NpcId, string>} reaction={npcReaction} visibleNpcIds={visibleNpcIds} forwardTriggerEnabled={storyNode === "minglin_path_open"} paused={introOpen || dialogueOpen || helpOpen || worldMapOpen || journalOpen || restartConfirm || busy || initializing || !ready} onNearChange={setNearTarget} onInteract={openDialogue} onReachForward={handleForwardReached} onZoomChange={setMapZoom} />}
         <div className="scene-vignette" aria-hidden="true" />
-        <AlanHud hud={alanHud} sessionId={sessionId} stateVersion={stateVersion} onReplay={() => speakAlanMessage(alanHud)} onSpeakReply={text => speakAlanMessage(alanHud ? { ...alanHud, message: text } : null)} />
+        <AlanHud hud={alanHud} sessionId={sessionId} stateVersion={stateVersion} compactAroundCouncil={scene.scene_id === "minglin"} onReplay={() => speakAlanMessage(alanHud)} onSpeakReply={text => speakAlanMessage(alanHud ? { ...alanHud, message: text } : null)} />
 
         <header className="location-banner" aria-label="目前場景">
           <svg className="compass-mark" viewBox="0 0 72 72" fill="none" aria-hidden="true">
