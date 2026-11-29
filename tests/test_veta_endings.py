@@ -236,6 +236,31 @@ async def test_final_usurp_attempt_is_hidden_after_prior_warning(tmp_path) -> No
 
 
 @pytest.mark.asyncio
+async def test_prior_warning_can_reach_usurp_after_remaining_cooldown(tmp_path) -> None:
+    state = veta_state(relations={"menmesvento": 40}, has_dust_token=True)
+    state.usurp = 75
+    state.warning_triggered = True
+    state.warning_cooldown_turns = 5
+    state.flags["warning_event_done"] = True
+
+    at_choice = await _play(tmp_path, state, *_TO_FINAL_CHOICE)
+    assert at_choice.warning_cooldown_turns == 2
+    assert "resume_usurp_after_prior_warning" not in {
+        choice.choice_id for choice in available_demo_story_choices(at_choice)
+    }
+    cooled = await _play(tmp_path, at_choice, "wait_for_prior_warning", "wait_for_prior_warning")
+    assert cooled.warning_cooldown_turns == 0
+    assert "resume_usurp_after_prior_warning" in {
+        choice.choice_id for choice in available_demo_story_choices(cooled)
+    }
+
+    countdown = await _play(tmp_path, cooled, "resume_usurp_after_prior_warning")
+    assert countdown.usurp == 90
+    assert countdown.story_phase == StoryPhase.USURP_COUNTDOWN
+    assert "choose_dust_return" in final_choices(countdown)
+
+
+@pytest.mark.asyncio
 async def test_veta_warning_requires_five_turns_before_countdown(tmp_path) -> None:
     state = veta_state()
     warned = await _play(tmp_path, state, *_TO_FINAL_CHOICE, "veta_begin_usurp")

@@ -44,7 +44,9 @@ class DemoStoryChoiceDefinition:
     min_relations: tuple[tuple[str, int], ...] = ()  # 例如 (("vidalia", 60),)
     axis_min: int | None = None
     axis_max: int | None = None
+    usurp_min: int | None = None
     usurp_max: int | None = None
+    warning_cooldown_min: int | None = None
     warning_cooldown_max: int | None = None
     required_any_flags: tuple[str, ...] = ()  # 任一旗標為真即可
     requires_placed_runes: bool = False
@@ -727,6 +729,23 @@ DEMO_STORY_CHOICES: tuple[DemoStoryChoiceDefinition, ...] = (
         speaker_npc_id="veta",
     ),
     _choice(
+        "wait_for_prior_warning", "veta_final_choice", "veta_source",
+        "等警告後再決定", "我先觀察警告造成的異象，不急著讓外界奪權。",
+        "泉水仍在倒流，外界的連線還沒有穩定。維塔提醒你，現在仍可選擇世界的其他去向。",
+        "veta_final_choice", "維塔三問：世界的去向", speaker_npc_id="veta",
+        usurp_min=75, usurp_max=89, warning_cooldown_min=1,
+        required_any_flags=("warning_event_done",),
+    ),
+    _choice(
+        "resume_usurp_after_prior_warning", "veta_final_choice", "veta_source",
+        "沿已警告的連線讓評議會奪權", "我已看過警告，仍讓技術神權評議會奪取維塔的力量。",
+        "外界連線在泉底重新亮起。你已看過異象，也等過冷卻期，仍讓技術神權評議會鎖定維塔。",
+        "veta_final_choice", "篡夢倒數", speaker_npc_id="veta",
+        rule_event_id="VETA_USURP_CONFIRM", usurp_min=75, usurp_max=89,
+        warning_cooldown_max=0, required_any_flags=("warning_event_done",),
+        once_group="veta_prior_warning_usurp",
+    ),
+    _choice(
         "wait_during_usurp_countdown", "veta_final_choice", "veta_source",
         "質問艾倫與維塔", "我在世界崩解前質問艾倫與維塔，仍想知道還能做什麼。",
         "艾倫的連線持續鎖定維塔；她提醒你，塵歸令若在手上，仍能切斷這條入侵通道。",
@@ -967,7 +986,11 @@ def _choice_conditions_met(choice: DemoStoryChoiceDefinition, state: GameState, 
         return False
     if choice.axis_max is not None and state.axis > choice.axis_max:
         return False
+    if choice.usurp_min is not None and state.usurp < choice.usurp_min:
+        return False
     if choice.usurp_max is not None and state.usurp > choice.usurp_max:
+        return False
+    if choice.warning_cooldown_min is not None and state.warning_cooldown_turns < choice.warning_cooldown_min:
         return False
     if choice.warning_cooldown_max is not None and state.warning_cooldown_turns > choice.warning_cooldown_max:
         return False

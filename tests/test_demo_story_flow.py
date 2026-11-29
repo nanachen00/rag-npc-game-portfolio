@@ -326,6 +326,8 @@ def test_every_authored_story_edge_is_playable_end_to_end(tmp_path) -> None:
         # 改由 test_act3_events.py 以指定狀態驗證
         and not choice.min_relations
         and choice.source_node_id != "side_vidalia_offer"
+        # 先前已達 75 的警告由獨立狀態路線驗證；固定選項主線不會預置該狀態。
+        and choice.choice_id not in {"wait_for_prior_warning", "resume_usurp_after_prior_warning"}
         # 新夢要靠對話累積的關係值；塵歸另有固定立場路線。
         and choice.choice_id != "choose_new_dream"
     }
