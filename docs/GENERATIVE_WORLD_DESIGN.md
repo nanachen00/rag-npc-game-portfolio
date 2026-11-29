@@ -16,13 +16,12 @@
 2. 使用者在本次討論中的要求：自由生成故事、維持 NPC 原始設定；負責 A、D；先討論設計，再逐小階段實作、驗收、更新文件與 Git。
 3. 2026-11-11 讀取快照：GitHub 與本機 main 均為 cf31218；frontend/babylon-game 與 wyz 的內容已合併到 main。
 4. 目前整合成果與限制以 `docs/PROGRESS.md` 為準；第 9 節保留 M1 當時的歷史盤點。
-5. Google 文件入口：<https://docs.google.com/document/d/1eHABrgcrE7km3mXrUbYXV5gDmr-b5xSXwSH7sijAUq8/edit?tab=t.54hdyr35tgun>。曾確認入口有六個分頁，但匯出授權被拒絕，尚未完成各分頁及連結文件的全文閱讀。
+5. Google 文件入口：<https://docs.google.com/document/d/1eHABrgcrE7km3mXrUbYXV5gDmr-b5xSXwSH7sijAUq8/edit?tab=t.54hdyr35tgun>。2026-11-29 已從入口進入[故事設定主文件](https://docs.google.com/document/d/1NxSDqHxQ_6qKaw6BytPquxdez_0VAwOFJSlyuaTzy-c/edit?usp=sharing)，讀取世界觀、人物設定、劇情開頭及背景描述四個分頁；劇情數值草案 v3 由使用者提供全文。先前「無法匯出」是當時的存取狀態，現已解除。
 
 來源限制：
 
-- DOCX 提到「精靈另見前文」，該前文尚未取得。
-- 安德烈等角色的完整背景、核心個性與台詞範例尚未補齊。
-- 前端原型中的角色職稱與介紹可供串接使用，不等於已經取得完整作者角色卡。
+- DOCX 提到「精靈另見前文」的獨立原稿仍未取得；Google 主文件已有維達利亞、安德烈及其他主要人物的詳細設定，可用來核對現行遊戲。
+- 前端原型中的角色職稱與介紹可供串接使用，若與人物設定分頁衝突，應以原稿及後續作者決議核對。
 - Colab、微調訓練與模型權重目前不列為 A／D 設計及資料保存工作的前置條件。
 
 ## 2 已有原文依據的世界設定

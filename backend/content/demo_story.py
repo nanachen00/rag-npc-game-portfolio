@@ -575,9 +575,11 @@ DEMO_STORY_CHOICES: tuple[DemoStoryChoiceDefinition, ...] = (
     ),
     _choice(
         "inspect_life_death_book", "memory_library_arrival", "memory_library",
-        "翻閱古老生死之書", "我翻閱石台上的生死之書，找自己的名字。",
-        "書頁記得每一次埋葬與重生，輪到你時卻只剩空白。你不在這個世界原有的生死循環裡。",
+        "請門梅司文托查生死簿", "我帶著疑問前往流塵谷，請門梅司文托親自翻開生死簿。",
+        "門梅司文托親手翻開生死簿，讓你看見對應自己的那一頁只有空白。你不在這個世界原有的生死循環裡。",
         "memory_truth_a", "真相一：無名者",
+        action_mode=ActionMode.MOVEMENT, destination_scene_id="liuchen_valley",
+        special_scene_transition=True,
         rule_event_id="Truth_A", reveal_clue_ids=("truth_a_blank_page",),
     ),
     _choice(
@@ -588,17 +590,30 @@ DEMO_STORY_CHOICES: tuple[DemoStoryChoiceDefinition, ...] = (
         rule_event_id="Truth_B", reveal_clue_ids=("truth_b_invasion_record",),
     ),
     _choice(
+        "inspect_invasion_archive", "memory_truth_a", "liuchen_valley",
+        "回圖書館對照入侵紀錄", "我帶著門梅司文托揭示的空白頁線索，返回記憶圖書館查第一次入侵紀錄。",
+        "藏庫紀錄中的入侵者與你頸後的接縫完全一致。空白不是遺漏，而是你來自這個輪迴之外的證據。",
+        "memory_truth_ab", "兩份相合的真相",
+        action_mode=ActionMode.MOVEMENT, destination_scene_id="memory_library",
+        special_scene_transition=True,
+        rule_event_id="Truth_B", reveal_clue_ids=("truth_b_invasion_record",),
+    ),
+    # Old saves may already be at this node in the library. Let them finish
+    # without re-awarding Truth A or changing the established scene history.
+    _choice(
         "inspect_invasion_archive", "memory_truth_a", "memory_library",
-        "對照千年前的入侵紀錄", "我把空白書頁與第一次入侵紀錄放在一起比對。",
-        "紀錄中的入侵者與你頸後的接縫完全一致。空白不是遺漏，而是你來自這個輪迴之外的證據。",
+        "對照千年前的入侵紀錄", "我檢查藏庫中被封存的第一次入侵紀錄。",
+        "紀錄中的入侵者與你頸後的接縫完全一致。你也想起門梅司文托揭示的空白頁。",
         "memory_truth_ab", "兩份相合的真相",
         rule_event_id="Truth_B", reveal_clue_ids=("truth_b_invasion_record",),
     ),
     _choice(
         "inspect_life_death_book", "memory_truth_b", "memory_library",
-        "以生死之書驗證紀錄", "我用生死之書驗證入侵紀錄裡的身分。",
-        "書頁記得每一次埋葬與重生，輪到你時卻只剩空白。你確實不在這個世界原有的循環裡。",
+        "請門梅司文托驗證紀錄", "我帶著入侵紀錄前往流塵谷，請門梅司文托親自查生死簿。",
+        "門梅司文托親手翻開生死簿，讓你看見對應自己的那一頁只有空白。你確實不在這個世界原有的循環裡。",
         "memory_truth_ab", "兩份相合的真相",
+        action_mode=ActionMode.MOVEMENT, destination_scene_id="liuchen_valley",
+        special_scene_transition=True,
         rule_event_id="Truth_A", reveal_clue_ids=("truth_a_blank_page",),
     ),
     _choice(
@@ -610,12 +625,26 @@ DEMO_STORY_CHOICES: tuple[DemoStoryChoiceDefinition, ...] = (
         speaker_npc_id="alan",
     ),
     _choice(
+        "contact_alan_observer", "memory_truth_ab", "liuchen_valley",
+        "向艾倫追問外界通訊", "我在流塵谷向艾倫追問那份入侵紀錄與自己的來歷。",
+        "通訊中的艾倫承認：外界的技術神權評議會把維塔維持的世界當成可長期保存意識的資料系統，而你的進入重新啟動了被壓住的因果衝突。",
+        "memory_truths_complete", "真相三：夢境之外",
+        rule_event_id="Truth_C", reveal_clue_ids=("truth_c_alan_transmission",),
+        speaker_npc_id="alan",
+    ),
+    _choice(
         "seek_menmesvento_after_truths", "memory_truths_complete", "memory_library",
         "帶著真相尋找門梅司文托", "我帶著三份真相前往流塵谷，尋找門梅司文托。",
         "門梅司文托讀完你帶來的紀錄，將一枚帶著灰燼裂痕的石牌放在生死之書旁，讓你決定是否收下。",
         "dust_token_offer", "門梅司文托的託付",
         action_mode=ActionMode.MOVEMENT, destination_scene_id="liuchen_valley",
         unlock_scene_ids=("liuchen_valley",), special_scene_transition=True,
+    ),
+    _choice(
+        "seek_menmesvento_after_truths", "memory_truths_complete", "liuchen_valley",
+        "與門梅司文托商量三份真相", "我把三份真相告訴門梅司文托，請他說出自己的請求。",
+        "門梅司文托聽完，將一枚帶著灰燼裂痕的石牌放在生死簿旁，讓你決定是否收下。",
+        "dust_token_offer", "門梅司文托的託付",
     ),
     _choice(
         "accept_dust_return_token", "dust_token_offer", "liuchen_valley",
@@ -1015,6 +1044,13 @@ _E3_CHOICES = (
     ),
     _choice(
         "reject_alan_after_truths", "memory_truths_complete", "memory_library",
+        "明確拒絕艾倫", "我不會再替外界評議會做任何事，艾倫。",
+        "通訊另一端安靜了很久。艾倫最後只留下一句：「你會後悔的。」視網膜上的數字停止跳動，雜音一點一點退去。",
+        "memory_truths_complete", "真相三：夢境之外", rule_event_id="Truth_C_reject_alan",
+        narrate_response=True, once_group="reject_alan",
+    ),
+    _choice(
+        "reject_alan_after_truths", "memory_truths_complete", "liuchen_valley",
         "明確拒絕艾倫", "我不會再替外界評議會做任何事，艾倫。",
         "通訊另一端安靜了很久。艾倫最後只留下一句：「你會後悔的。」視網膜上的數字停止跳動，雜音一點一點退去。",
         "memory_truths_complete", "真相三：夢境之外", rule_event_id="Truth_C_reject_alan",

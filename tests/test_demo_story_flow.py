@@ -405,6 +405,13 @@ def test_every_authored_story_edge_is_playable_end_to_end(tmp_path) -> None:
             "accept_dust_return_token", "return_to_minglin_for_veta", "remove_placed_runes",
             "enter_veta_source", "veta_q1_recurring_life", "veta_q2_release", "choose_long_sleep",
         ),
+        "reject-alan-after-book-first": (
+            *_TO_BORDER_RESOLUTION, "border_help_both", "return_after_border_choice",
+            "enter_memory_library_with_map", "inspect_life_death_book", "inspect_invasion_archive",
+            "contact_alan_observer", "reject_alan_after_truths", "seek_menmesvento_after_truths",
+            "decline_dust_return_token", "return_to_minglin_for_veta", "enter_veta_source",
+            "veta_q1_recurring_life", "veta_q2_release", "choose_long_sleep",
+        ),
     }
     expected_edges = {
         (choice.choice_id, choice.source_node_id, choice.source_scene_id)
@@ -425,6 +432,8 @@ def test_every_authored_story_edge_is_playable_end_to_end(tmp_path) -> None:
         and choice.choice_id != "fall_to_shattered_mummy"
         # 新夢要靠對話累積的關係值；塵歸另有固定立場路線。
         and choice.choice_id != "choose_new_dream"
+        # A pre-fix saved session may still be in the library after Truth A.
+        and not (choice.source_node_id == "memory_truth_a" and choice.source_scene_id == "memory_library")
     }
     visited_edges: set[tuple[str, str, str]] = {
         ("meet_andre", "minglin_arrival", "minglin"),
@@ -452,6 +461,17 @@ def test_every_authored_story_edge_is_playable_end_to_end(tmp_path) -> None:
                     state["state_version"],
                     choice_id,
                 )
+                if choice_id == "inspect_life_death_book":
+                    assert turn["state"]["current_scene_id"] == "liuchen_valley"
+                    assert "門梅司文托親手翻開生死簿" in " ".join(
+                        line["text"] for line in turn["story"]["dialogue"]
+                    )
+                    truth_a = next(
+                        finding for finding in turn["state"]["story_progress"]["findings"]
+                        if finding["clue_id"] == "truth_a_blank_page"
+                    )
+                    assert truth_a["scene_id"] == "liuchen_valley"
+                    assert truth_a["source_npc_id"] == "menmesvento"
                 if choice_id == "contact_alan_observer":
                     assert turn["story"]["dialogue"][0]["speaker_id"] == "alan"
                     assert turn["story"]["dialogue"][0]["speaker_name"] == "艾倫・沃克"

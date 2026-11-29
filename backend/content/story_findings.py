@@ -32,13 +32,22 @@ def public_findings(state: GameState) -> list[PublicFinding]:
                        if choice.choice_id in completed and clue_id in choice.reveal_clue_ids), None)
         if source is None:
             continue  # An unknown ID is not permission to invent its contents.
+        # Truth A is revealed after travelling from the library to Menmesvento
+        # in Liuchen. The journal should name the place and witness where the
+        # blank page was actually shown, not the departure scene.
+        scene_id = (
+            source.destination_scene_id
+            if clue_id == "truth_a_blank_page" and source.destination_scene_id
+            else source.source_scene_id
+        )
+        source_npc_id = "menmesvento" if clue_id == "truth_a_blank_page" else source.target_npc_id
         result.append(PublicFinding(
             clue_id=clue_id, title=source.label,
             summary=public_story_text(source.response_text, allow_fissure_map=source.rule_event_id is not None),
-            scene_id=source.source_scene_id,
-            scene_name=require_scene(source.source_scene_id).display_name,
-            source_npc_id=source.target_npc_id,
-            kind="conversation" if source.target_npc_id else "investigation",
+            scene_id=scene_id,
+            scene_name=require_scene(scene_id).display_name,
+            source_npc_id=source_npc_id,
+            kind="conversation" if source_npc_id else "investigation",
             visual_signal=source.visual_signal,
             image_url={
                 "truth_a_blank_page": "/game/props/book-of-life-and-death-v1.png",

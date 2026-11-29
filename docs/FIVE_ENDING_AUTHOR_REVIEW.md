@@ -1,6 +1,6 @@
 # 五結局文字核對稿
 
-這份清單列出目前正式故事選項會顯示的結尾文字，供作者逐句核對。程式依據是 [`demo_story.py`](../backend/content/demo_story.py) 與 [`ending_rules.py`](../backend/rules/ending_rules.py)；可取得的作者設定摘要見 [`GENERATIVE_WORLD_DESIGN.md`](GENERATIVE_WORLD_DESIGN.md#4-五種結局的固定結果)。使用者另提供 2026-11-07《劇情推進與數值規格（草案 v3）》全文；它明說數值與流程可靈活調整，主要保留五結局及各自意義。世界觀與角色主文件仍未取得，因此「結果方向符合摘要及草案」不等於作者已核准下列每一句話。
+這份清單列出目前正式故事選項會顯示的結尾文字，供作者逐句核對。程式依據是 [`demo_story.py`](../backend/content/demo_story.py) 與 [`ending_rules.py`](../backend/rules/ending_rules.py)；2026-11-29 已讀取[故事設定主文件](https://docs.google.com/document/d/1NxSDqHxQ_6qKaw6BytPquxdez_0VAwOFJSlyuaTzy-c/edit?usp=sharing)的世界觀、人物、開頭及背景分頁。使用者另提供 2026-11-07《劇情推進與數值規格（草案 v3）》全文；它明說數值與流程可靈活調整，主要保留五結局及各自意義。主文件只給五種結果的摘要，因此「結果方向符合原稿」不等於作者已核准下列每一句話。
 
 2026-11-29 的專案數值決議：沿用組員現有的事件與五結局分數，保留後來增加的維塔前立場選項 −20／+20。草案 v3 確實列有現行結局門檻，但明說是暫定值；維塔前立場 ±20 是專案後來補上的選項。五條結局已由既有 API 與前端流程驗收；新夢另以從開場起的 11 回合真實自由對話達成雙關係 62，之後走固定維塔問答到結局。
 
