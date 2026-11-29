@@ -39,6 +39,14 @@ def build_alan_hud(state: GameState, next_step: str | None = None) -> AlanHud:
 
     label = _label(state)
     usurp = state.usurp
+    if state.game_status == "game_over":
+        return AlanHud(
+            label=label,
+            display_value=usurp,
+            tone="silent",
+            message="旅程已結束。",
+            event_key="alan:game_over",
+        )
     if state.game_status == "completed":
         return AlanHud(
             label=label,

@@ -44,20 +44,23 @@ async def _play(tmp_path, state: GameState, *choice_ids: str) -> GameState:
     repository = SqlAlchemyGameRepository(create_async_session_factory(engine))
     await repository.create_or_get_session(state)
     orchestrator = GameOrchestrator(repository, story_planner=RuleBasedStoryPlanner(None))
-    for choice_id in choice_ids:
-        current = await repository.get_state(state.session_id)
-        choice = next(c for c in await orchestrator.get_player_choices(state.session_id) if c.choice_id == choice_id)
-        await orchestrator.process_turn(PlayerAction(
-            session_id=state.session_id,
-            action_id=uuid4(),
-            message=choice.message,
-            action_mode=choice.action_mode,
-            target_npc_id=choice.target_npc_id,
-            destination_scene_id=choice.destination_scene_id,
-            story_choice_id=choice.choice_id,
-            expected_state_version=current.state_version,
-        ))
-    return await repository.get_state(state.session_id)
+    try:
+        for choice_id in choice_ids:
+            current = await repository.get_state(state.session_id)
+            choice = next(c for c in await orchestrator.get_player_choices(state.session_id) if c.choice_id == choice_id)
+            await orchestrator.process_turn(PlayerAction(
+                session_id=state.session_id,
+                action_id=uuid4(),
+                message=choice.message,
+                action_mode=choice.action_mode,
+                target_npc_id=choice.target_npc_id,
+                destination_scene_id=choice.destination_scene_id,
+                story_choice_id=choice.choice_id,
+                expected_state_version=current.state_version,
+            ))
+        return await repository.get_state(state.session_id)
+    finally:
+        await engine.dispose()
 
 
 _TO_FINAL_CHOICE = ("enter_veta_source", "veta_q1_each_life", "veta_q2_release")
@@ -228,6 +231,7 @@ async def test_final_usurp_attempt_is_hidden_after_prior_warning(tmp_path) -> No
     state = veta_state(relations={"menmesvento": 40})
     state.usurp = 75
     state.warning_triggered = True
+    state.flags["warning_event_done"] = True
 
     at_choice = await _play(tmp_path, state, *_TO_FINAL_CHOICE)
 
@@ -241,9 +245,11 @@ async def test_prior_warning_can_reach_usurp_after_remaining_cooldown(tmp_path) 
     state.usurp = 75
     state.warning_triggered = True
     state.warning_cooldown_turns = 5
-    state.flags["warning_event_done"] = True
+    warned = await _play(tmp_path, state, "warning_witness")
+    assert warned.flags["warning_event_done"] is True
+    assert warned.warning_cooldown_turns == 5
 
-    at_choice = await _play(tmp_path, state, *_TO_FINAL_CHOICE)
+    at_choice = await _play(tmp_path, warned, *_TO_FINAL_CHOICE)
     assert at_choice.warning_cooldown_turns == 2
     assert "resume_usurp_after_prior_warning" not in {
         choice.choice_id for choice in available_demo_story_choices(at_choice)

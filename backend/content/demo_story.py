@@ -53,6 +53,7 @@ class DemoStoryChoiceDefinition:
     once_group: str | None = None  # 同群組任一選項做過後，整組不再出現
     removes_placed_runes: bool = False  # 依已放置的符印數，每處套用一次 E2-4_remove
     ending_id: str | None = None
+    game_over: bool = False
     emotion: str | None = None
 
     def to_player_choice(self) -> PlayerChoice:
@@ -881,9 +882,72 @@ DEMO_STORY_CHOICES: tuple[DemoStoryChoiceDefinition, ...] = (
 
 _E3_CHOICES = (
     # -----------------------------------------------------------------
-    # 階段三：真相之後、前往維塔之前的事件（規格 v3 E3-2～E3-4、真相 C 後拒絕艾倫、拆除符印）
+    # 階段三：真相之後、前往維塔之前的事件（規格 v3 E3-1～E3-4、真相 C 後拒絕艾倫、拆除符印）
     # 關係值門檻主要靠敘事 AI 判讀對話累積；條件不符時不會出現，不影響主線。
     # -----------------------------------------------------------------
+    _choice(
+        "visit_elder_proposal", "veta_route_ready", "minglin",
+        "前往烈燚原聽達索的提議", "我去烈燚原聽達索要我做什麼。",
+        "達索請你協助長老會奪取維塔之力。灰燼之根守在議會廳外；他直言，若你當面拒絕，他們會追捕你。你仍可決定是否接受。",
+        "elder_proposal", "長老會的提議",
+        action_mode=ActionMode.MOVEMENT, destination_scene_id="lieyi_plains",
+        unlock_scene_ids=("lieyi_plains",), special_scene_transition=True,
+        once_group="e3_1_visit",
+    ),
+    _choice(
+        "accept_elder_proposal", "elder_proposal", "lieyi_plains",
+        "接受達索的提議", "達索，我願意協助奪取維塔的力量。",
+        "達索以為長老會終於能控制這股力量；外界的連線卻也因你的協力變得更強。",
+        "elder_proposal_resolved", "長老協力",
+        action_mode=ActionMode.DIALOGUE, target_npc_id="dasso", witness_npc_ids=("dasso",),
+        rule_event_id="E3-1_accept",
+    ),
+    _choice(
+        "refuse_elder_proposal", "elder_proposal", "lieyi_plains",
+        "當面拒絕達索", "達索，我不會替長老會奪取維塔的力量。",
+        "達索退後一步，灰燼之根逼近出口。你必須立刻利用裂隙地圖或得到盟友接應；若留在原地，就會被包圍。",
+        "elder_pursuit", "灰燼之根的追捕",
+        action_mode=ActionMode.DIALOGUE, target_npc_id="dasso", witness_npc_ids=("dasso",),
+    ),
+    _choice(
+        "return_after_elder_acceptance", "elder_proposal_resolved", "lieyi_plains",
+        "返回鳴霖整理選擇", "我離開烈燚原，返回鳴霖。",
+        "你離開長老會。達索的提議已成立，但維塔的命運仍要由你在源頭面對。",
+        "veta_route_ready", "命脈之泉源頭",
+        action_mode=ActionMode.MOVEMENT, destination_scene_id="minglin",
+        special_scene_transition=True,
+    ),
+    _choice(
+        "escape_elder_with_map", "elder_pursuit", "lieyi_plains",
+        "循裂隙地圖脫身", "我照裂隙地圖繞過灰燼之根。",
+        "你循拓印圖上的隱密路線穿過流塵谷，避開追兵，最後回到鳴霖。",
+        "veta_route_ready", "命脈之泉源頭",
+        action_mode=ActionMode.MOVEMENT, destination_scene_id="minglin",
+        special_scene_transition=True, required_any_flags=("fissure_map",),
+    ),
+    _choice(
+        "escape_elder_with_andre", "elder_pursuit", "lieyi_plains",
+        "請安德烈施展隱匿結界", "安德烈，請幫我甩開灰燼之根。",
+        "安德烈趕來以隱匿結界遮住你的行蹤，帶你越過追兵返回鳴霖。",
+        "veta_route_ready", "命脈之泉源頭",
+        action_mode=ActionMode.MOVEMENT, destination_scene_id="minglin",
+        special_scene_transition=True, min_relations=(("andre", 40),),
+    ),
+    _choice(
+        "escape_elder_with_vidalia", "elder_pursuit", "lieyi_plains",
+        "請維達利亞接應", "維達利亞，請帶我離開這裡。",
+        "維達利亞接應你進入鳴霖，灰燼之根不敢在平衡議會前繼續追捕。",
+        "veta_route_ready", "命脈之泉源頭",
+        action_mode=ActionMode.MOVEMENT, destination_scene_id="minglin",
+        special_scene_transition=True, min_relations=(("vidalia", 60),),
+    ),
+    _choice(
+        "fall_to_ashen_roots", "elder_pursuit", "lieyi_plains",
+        "留在原地承受追捕", "我沒有逃離灰燼之根的包圍。",
+        "灰燼之根將你圍住。你在烈燚原倒下，這一次旅程到此結束。",
+        "game_over_ashen_roots", "旅程結束：灰燼之根",
+        game_over=True,
+    ),
     _choice(
         "reject_alan_after_truths", "memory_truths_complete", "memory_library",
         "明確拒絕艾倫", "我不會再替外界評議會做任何事，艾倫。",
@@ -1030,7 +1094,7 @@ def pending_warning_choices(state: GameState) -> tuple[DemoStoryChoiceDefinition
         state.game_status != "active"
         or not state.warning_triggered
         or state.flags.get("warning_event_done")
-        or node_id.startswith("veta_")
+        or state.current_scene_id == "veta_source"
     ):
         return ()
     guide_id = max(
@@ -1059,11 +1123,39 @@ def pending_warning_choices(state: GameState) -> tuple[DemoStoryChoiceDefinition
     )
 
 
+def pending_countdown_choices(state: GameState) -> tuple[DemoStoryChoiceDefinition, ...]:
+    """The Act 3 countdown remains playable before the player reaches Veta."""
+
+    if state.story_phase != StoryPhase.USURP_COUNTDOWN or state.current_scene_id == "veta_source":
+        return ()
+    node_id = state.story_progress.node_id
+    scene_id = state.current_scene_id
+    choices = [
+        _choice(
+            "face_usurp_countdown", node_id, scene_id,
+            "面對逐漸崩解的世界", "我在倒數中看著世界的變化，仍要決定是否中斷入侵。",
+            "泉水倒流，樹木表面泛起金屬光。維塔的聲音在你腦中問：你為什麼帶他們進來？",
+            node_id, "篡夢倒數", narrate_response=True,
+        ),
+    ]
+    if "塵歸" in EndingRules.evaluate_available_endings(state):
+        choices.append(_choice(
+            "use_dust_during_countdown", node_id, scene_id,
+            "以塵歸令中斷入侵", "我啟動塵歸令，抹除自己與外界入侵的因果。",
+            "石牌化為灰燼。你從世界的因果中消失，外界入侵停止。泉水恢復平靜，維塔與三族繼續生活在仍然存在的世界裡。",
+            "ending_dust_return", "結局：塵歸", ending_id="塵歸", narrate_response=True,
+        ))
+    return tuple(choices)
+
+
 def available_demo_story_choices(state: GameState) -> tuple[DemoStoryChoiceDefinition, ...]:
     """Return choices valid for the authoritative story position."""
 
     if state.game_status != "active":
         return ()
+    countdown = pending_countdown_choices(state)
+    if countdown:
+        return countdown
     warning = pending_warning_choices(state)
     if warning:
         return warning

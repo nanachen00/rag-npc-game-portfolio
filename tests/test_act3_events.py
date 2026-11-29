@@ -8,8 +8,9 @@ from backend.content.demo_story import available_demo_story_choices
 from backend.database import create_async_session_factory, create_database_engine, create_schema
 from backend.database.repository import SqlAlchemyGameRepository
 from backend.generation.rule_based_planner import RuleBasedStoryPlanner
-from backend.orchestration.game_orchestrator import GameOrchestrator
+from backend.orchestration.game_orchestrator import GameOrchestrator, StoryChoiceUnavailableError
 from backend.rules.ending_rules import EndingRules
+from backend.schemas.api_response import NarrativeAIResponse
 from backend.schemas.game_state import GameState, PlayerState, StoryPhase
 from backend.schemas.player_action import PlayerAction
 
@@ -38,7 +39,8 @@ def ids(state: GameState) -> list[str]:
 
 def test_hub_without_relations_offers_stance_and_veta_source() -> None:
     assert ids(act3_state()) == [
-        "affirm_preserve_cycle", "affirm_accept_endings", "enter_veta_source"
+        "affirm_preserve_cycle", "affirm_accept_endings", "enter_veta_source",
+        "visit_elder_proposal",
     ]
 
 
@@ -50,12 +52,13 @@ def test_concurrent_hub_events_all_remain_available() -> None:
 
     assert ids(state) == [
         "affirm_preserve_cycle", "affirm_accept_endings", "enter_veta_source",
-        "vidalia_asks_outside", "andre_shows_breach", "remove_placed_runes",
+        "visit_elder_proposal", "vidalia_asks_outside", "andre_shows_breach",
+        "remove_placed_runes",
     ]
 
     state.story_progress.completed_choice_ids.append("affirm_preserve_cycle")
     assert ids(state) == [
-        "enter_veta_source", "vidalia_asks_outside", "andre_shows_breach",
+        "enter_veta_source", "visit_elder_proposal", "vidalia_asks_outside", "andre_shows_breach",
         "remove_placed_runes",
     ]
 
@@ -123,20 +126,182 @@ async def _play(tmp_path, state: GameState, *choice_ids: str) -> GameState:
     repository = SqlAlchemyGameRepository(create_async_session_factory(engine))
     await repository.create_or_get_session(state)
     orchestrator = GameOrchestrator(repository, story_planner=RuleBasedStoryPlanner(None))
-    for choice_id in choice_ids:
-        current = await repository.get_state(state.session_id)
-        choice = next(c for c in await orchestrator.get_player_choices(state.session_id) if c.choice_id == choice_id)
+    try:
+        for choice_id in choice_ids:
+            current = await repository.get_state(state.session_id)
+            choice = next(c for c in await orchestrator.get_player_choices(state.session_id) if c.choice_id == choice_id)
+            await orchestrator.process_turn(PlayerAction(
+                session_id=state.session_id,
+                action_id=uuid4(),
+                message=choice.message,
+                action_mode=choice.action_mode,
+                target_npc_id=choice.target_npc_id,
+                destination_scene_id=choice.destination_scene_id,
+                story_choice_id=choice.choice_id,
+                expected_state_version=current.state_version,
+            ))
+        return await repository.get_state(state.session_id)
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_elder_offer_uses_existing_score_and_returns_to_main_hub(tmp_path) -> None:
+    state = act3_state()
+    stored = await _play(
+        tmp_path, state, "visit_elder_proposal", "accept_elder_proposal",
+        "return_after_elder_acceptance",
+    )
+
+    assert stored.usurp == 20
+    assert stored.flags["elder_cooperation"] is True
+    assert stored.current_scene_id == "minglin"
+    assert stored.story_progress.node_id == "veta_route_ready"
+    assert "visit_elder_proposal" not in ids(stored)
+    assert "enter_veta_source" in ids(stored)
+
+
+@pytest.mark.asyncio
+async def test_explicit_elder_acceptance_in_dialogue_needs_independent_review(tmp_path) -> None:
+    class ReviewingJudge:
+        calls = 0
+
+        async def judge(self, request):
+            self.calls += 1
+            assert request.legal_event_labels == ["接受達索的提議"]
+            return NarrativeAIResponse(
+                scene=request.scene_name,
+                speaker="dasso",
+                event_done="接受達索的提議",
+                event_reviewed=True,
+                reason="玩家明確答應達索",
+            )
+
+    state = act3_state("elder_proposal", "lieyi_plains")
+    engine = create_database_engine(f"sqlite+aiosqlite:///{tmp_path / 'elder-dialogue.db'}")
+    await create_schema(engine)
+    repository = SqlAlchemyGameRepository(create_async_session_factory(engine))
+    await repository.create_or_get_session(state)
+    judge = ReviewingJudge()
+    orchestrator = GameOrchestrator(repository, story_planner=RuleBasedStoryPlanner(None), narrative_judge=judge)
+    try:
         await orchestrator.process_turn(PlayerAction(
             session_id=state.session_id,
             action_id=uuid4(),
-            message=choice.message,
-            action_mode=choice.action_mode,
-            target_npc_id=choice.target_npc_id,
-            destination_scene_id=choice.destination_scene_id,
-            story_choice_id=choice.choice_id,
-            expected_state_version=current.state_version,
+            message="達索，我願意協助奪取維塔的力量，讓長老會先行行動。",
+            target_npc_id="dasso",
+            expected_state_version=state.state_version,
         ))
-    return await repository.get_state(state.session_id)
+        stored = await repository.get_state(state.session_id)
+        assert judge.calls == 1
+        assert stored.usurp == 20
+        assert stored.flags["elder_cooperation"] is True
+        assert stored.story_progress.node_id == "elder_proposal_resolved"
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_elder_offer_crossing_75_forces_warning_before_return(tmp_path) -> None:
+    state = act3_state()
+    state.usurp = 74
+    offered = await _play(tmp_path, state, "visit_elder_proposal", "accept_elder_proposal")
+    assert offered.usurp == 75
+    assert offered.warning_triggered is True
+    assert ids(offered) == ["warning_witness", "warning_expose_elders"]
+
+    warned = await _play(tmp_path, offered, "warning_witness", "return_after_elder_acceptance")
+    assert warned.flags["warning_event_done"] is True
+    assert warned.story_progress.node_id == "veta_route_ready"
+
+
+@pytest.mark.asyncio
+async def test_elder_offer_can_start_early_countdown_and_dust_can_stop_it(tmp_path) -> None:
+    state = act3_state(has_dust_token=True, warning_event_done=True)
+    state.usurp = 75
+    state.warning_triggered = True
+    countdown = await _play(tmp_path, state, "visit_elder_proposal", "accept_elder_proposal")
+
+    assert countdown.usurp == 95
+    assert countdown.story_phase == StoryPhase.USURP_COUNTDOWN
+    assert ids(countdown) == ["face_usurp_countdown", "use_dust_during_countdown"]
+    countdown = await _play(tmp_path, countdown, "face_usurp_countdown", "face_usurp_countdown")
+    assert countdown.usurp_countdown_turns == 1
+
+    ended = await _play(tmp_path, countdown, "use_dust_during_countdown")
+    assert ended.final_ending == "塵歸"
+    assert ended.game_status == "completed"
+
+
+@pytest.mark.asyncio
+async def test_early_countdown_ends_in_usurp_after_three_turns(tmp_path) -> None:
+    state = act3_state(warning_event_done=True)
+    state.usurp = 75
+    state.warning_triggered = True
+
+    ended = await _play(
+        tmp_path, state, "visit_elder_proposal", "accept_elder_proposal",
+        "face_usurp_countdown", "face_usurp_countdown", "face_usurp_countdown",
+    )
+    assert ended.usurp_countdown_turns == 0
+    assert ended.game_status == "completed"
+    assert ended.final_ending == "篡夢"
+    assert ended.story_progress.node_id == "ending_usurp"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("flags", "relations", "escape_choice"),
+    [
+        ({"fissure_map": True}, {}, "escape_elder_with_map"),
+        ({}, {"andre": 40}, "escape_elder_with_andre"),
+        ({}, {"vidalia": 60}, "escape_elder_with_vidalia"),
+    ],
+)
+async def test_elder_refusal_has_authored_escape_routes(tmp_path, flags, relations, escape_choice) -> None:
+    state = act3_state(relations=relations, **flags)
+    pursuit = await _play(tmp_path, state, "visit_elder_proposal", "refuse_elder_proposal")
+    assert escape_choice in ids(pursuit)
+
+    escaped = await _play(tmp_path, pursuit, escape_choice)
+    assert escaped.game_status == "active"
+    assert escaped.story_progress.node_id == "veta_route_ready"
+    assert escaped.current_scene_id == "minglin"
+
+
+@pytest.mark.asyncio
+async def test_elder_refusal_death_ends_game_without_transformation(tmp_path) -> None:
+    state = act3_state()
+    pursuit = await _play(tmp_path, state, "visit_elder_proposal", "refuse_elder_proposal")
+    assert ids(pursuit) == ["fall_to_ashen_roots"]
+
+    ended = await _play(tmp_path, pursuit, "fall_to_ashen_roots")
+    assert ended.game_status == "game_over"
+    assert ended.final_ending is None
+    assert ended.flags["is_transformed"] is False
+    assert ids(ended) == []
+
+
+@pytest.mark.asyncio
+async def test_elder_pursuit_does_not_allow_waiting_out_the_danger(tmp_path) -> None:
+    state = act3_state("elder_pursuit", "lieyi_plains")
+    engine = create_database_engine(f"sqlite+aiosqlite:///{tmp_path / 'elder-pursuit.db'}")
+    await create_schema(engine)
+    repository = SqlAlchemyGameRepository(create_async_session_factory(engine))
+    await repository.create_or_get_session(state)
+    orchestrator = GameOrchestrator(repository, story_planner=RuleBasedStoryPlanner(None))
+    try:
+        with pytest.raises(StoryChoiceUnavailableError):
+            await orchestrator.process_turn(PlayerAction(
+                session_id=state.session_id,
+                action_id=uuid4(),
+                message="我先在這裡等一等。",
+                target_npc_id="dasso",
+                expected_state_version=state.state_version,
+            ))
+        assert (await repository.get_state(state.session_id)).turn_count == 0
+    finally:
+        await engine.dispose()
 
 
 @pytest.mark.asyncio

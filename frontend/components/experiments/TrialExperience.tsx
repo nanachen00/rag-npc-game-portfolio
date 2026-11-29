@@ -395,6 +395,8 @@ export default function TrialExperience() {
       applyState(turn.state);
       if (turn.state.game_status === "completed") {
         setMilestone(`遊戲完成 · ${turn.state.final_ending ?? turn.state.story_progress.chapter_title}`);
+      } else if (turn.state.game_status === "game_over") {
+        setMilestone(`旅程結束 · ${turn.state.story_progress.chapter_title}`);
       } else if (snapshot.story_progress.node_id !== turn.state.story_progress.node_id) {
         setMilestone(`調查進度更新 · ${turn.state.story_progress.chapter_title}`);
       } else if (turn.state.story_progress.public_clue_ids.length > snapshot.story_progress.public_clue_ids.length) {
@@ -408,7 +410,7 @@ export default function TrialExperience() {
         .map((line) => line.text)
         .join(" ");
       setLine(result);
-      setNotice(turn.state.game_status === "completed" ? `結局：${turn.state.final_ending}` : result);
+      setNotice(turn.state.game_status === "completed" ? `結局：${turn.state.final_ending}` : turn.state.game_status === "game_over" ? `旅程結束：${turn.state.story_progress.chapter_title}` : result);
       setCommand("");
       if (input.action_mode === "scene_command") setJournal(false);
       setChoices(

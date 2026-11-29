@@ -125,6 +125,11 @@ def talk(message: str, npc_id: str = "vidalia", version: int = 1) -> PlayerActio
     ("border_report", "長老會是什麼？", False),
     ("border_ignore", "這不關我的事，我不介入。", True),
     ("border_ignore", "我不會袖手旁觀。", False),
+    ("accept_elder_proposal", "達索，我願意協助奪取維塔的力量。", True),
+    ("accept_elder_proposal", "達索，我不會協助奪取維塔的力量。", False),
+    ("accept_elder_proposal", "達索，今天天氣不錯。", False),
+    ("refuse_elder_proposal", "達索，我不會替長老會奪取維塔的力量。", True),
+    ("refuse_elder_proposal", "達索，我不會阻止你奪取維塔的力量。", False),
 ])
 def test_only_explicit_authorized_dialogue_events_are_candidates(choice_id, message, expected) -> None:
     assert explicitly_requests_authored_event(choice_id, message) is expected

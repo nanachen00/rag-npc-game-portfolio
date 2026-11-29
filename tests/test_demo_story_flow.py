@@ -10,8 +10,10 @@ from backend.content.demo_story import DEMO_STORY_CHOICES
 from backend.content.reveal_policy import LEGACY_PUBLIC_CLUE_ALIASES, normalize_legacy_demo_state
 from backend.database.models import ActionRecord
 from backend.database.repository import SqlAlchemyGameRepository
+from backend.generation.rule_based_planner import RuleBasedStoryPlanner
 from backend.generation.scene_image_jobs import SceneImageCoordinator
 from backend.main import create_app
+from backend.schemas.api_response import DeltaPayload, NarrativeAIResponse
 from backend.schemas.game_state import GameState
 from backend.schemas.player_view import project_player_view
 
@@ -95,6 +97,79 @@ _TO_BORDER_RESOLUTION = (
     "travel_to_minglin_rune_grove", "trace_dust_runes", "enter_liuchen_valley",
     "listen_to_forgotten_names", "return_with_dust_findings", "preview_border_ruins",
 )
+
+
+def test_early_usurp_is_reachable_from_opening_without_model_calls(tmp_path) -> None:
+    class ProvocationJudge:
+        async def judge(self, request):
+            assert "刻意激怒" in request.player_message
+            return NarrativeAIResponse(
+                scene=request.scene_name,
+                speaker=request.target_npc_id or "vidalia",
+                delta=DeltaPayload(usurp=2),
+                reason="離線模擬玩家刻意激怒 NPC",
+            )
+
+    app = create_app(
+        f"sqlite+aiosqlite:///{tmp_path / 'early-usurp.db'}",
+        story_planner_factory=lambda context: RuleBasedStoryPlanner(context),
+    )
+    session_id = "early-usurp-from-opening"
+    with TestClient(app) as client:
+        app.state.game_orchestrator.narrative_judge = ProvocationJudge()
+        state = _start(client, session_id)
+
+        def choose(*choice_ids: str) -> None:
+            nonlocal state
+            for choice_id in choice_ids:
+                state = _submit_choice(client, session_id, state["state_version"], choice_id)["state"]
+
+        def provoke(count: int, stage: str) -> None:
+            nonlocal state
+            for index in range(count):
+                response = client.post("/api/game/turn", json={
+                    "session_id": session_id,
+                    "action_id": str(uuid4()),
+                    "message": f"我刻意激怒你，{stage}第 {index + 1} 次。",
+                    "input_type": "text",
+                    "action_mode": "dialogue",
+                    "target_npc_id": "vidalia",
+                    "expected_state_version": state["state_version"],
+                })
+                assert response.status_code == 200, response.text
+                state = response.json()["state"]
+
+        def private_state() -> GameState:
+            return client.portal.call(app.state.game_orchestrator.get_state, session_id)
+
+        choose(
+            *_TO_BORDER_RESOLUTION, "border_report", "return_after_border_choice",
+            "side_spring_anomaly", "pump_assist", "rune_place_spring",
+            "side_fire_reactor", "rune_place_fire",
+            "side_dust_fissure", "rune_place_dust",
+        )
+        assert private_state().usurp == 60
+        provoke(5, "中期")
+        assert private_state().usurp == 70
+
+        choose(
+            "enter_memory_library_with_elders", "inspect_invasion_archive",
+            "inspect_life_death_book", "contact_alan_observer",
+            "seek_menmesvento_after_truths", "accept_dust_return_token",
+            "return_to_minglin_for_veta",
+        )
+        provoke(3, "自由期")
+        assert private_state().usurp == 75
+        choose("warning_witness")
+        assert private_state().warning_cooldown_turns == 5
+        provoke(5, "警告後")
+        assert private_state().warning_cooldown_turns == 0
+
+        choose("visit_elder_proposal", "accept_elder_proposal")
+        assert private_state().story_phase.value == "UsurpCountdown"
+        choose("face_usurp_countdown", "face_usurp_countdown", "face_usurp_countdown")
+        assert state["game_status"] == "completed"
+        assert state["final_ending"] == "篡夢"
 
 
 def test_every_authored_story_edge_is_playable_end_to_end(tmp_path) -> None:
@@ -253,7 +328,8 @@ def test_every_authored_story_edge_is_playable_end_to_end(tmp_path) -> None:
             "border_ignore", "return_after_border_choice", "enter_memory_library_alone",
             "inspect_invasion_archive", "inspect_life_death_book", "contact_alan_observer",
             "seek_menmesvento_after_truths", "decline_dust_return_token",
-            "return_to_minglin_for_veta", "enter_veta_source", "veta_q1_recurring_life",
+            "return_to_minglin_for_veta", "visit_elder_proposal", "accept_elder_proposal",
+            "return_after_elder_acceptance", "enter_veta_source", "veta_q1_recurring_life",
             "veta_q2_release", "veta_begin_usurp", *("wait_out_usurp_warning",) * 5,
             "confirm_usurp_after_warning", "wait_during_usurp_countdown", "choose_usurp",
         ),
@@ -328,6 +404,11 @@ def test_every_authored_story_edge_is_playable_end_to_end(tmp_path) -> None:
         and choice.source_node_id != "side_vidalia_offer"
         # 先前已達 75 的警告由獨立狀態路線驗證；固定選項主線不會預置該狀態。
         and choice.choice_id not in {"wait_for_prior_warning", "resume_usurp_after_prior_warning"}
+        # E3-1 拒絕後的追捕／脫身與死亡由 test_act3_events 的獨立路線驗證。
+        and choice.choice_id not in {
+            "refuse_elder_proposal", "escape_elder_with_map", "escape_elder_with_andre",
+            "escape_elder_with_vidalia", "fall_to_ashen_roots",
+        }
         # 新夢要靠對話累積的關係值；塵歸另有固定立場路線。
         and choice.choice_id != "choose_new_dream"
     }

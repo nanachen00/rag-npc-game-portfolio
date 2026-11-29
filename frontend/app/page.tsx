@@ -643,6 +643,8 @@ export default function Home() {
       setNotice(
         turn.state.game_status === "completed"
           ? `遊戲完成：${turn.state.final_ending ?? turn.state.story_progress.chapter_title}`
+          : turn.state.game_status === "game_over"
+            ? `旅程結束：${turn.state.story_progress.chapter_title}`
           : count > findings.length
             ? `新的調查已記錄。按 J 查看 ${count} 項紀錄。`
             : `故事進度：${turn.state.story_progress.chapter_title}`,

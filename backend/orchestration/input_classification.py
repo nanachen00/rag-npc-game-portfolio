@@ -98,6 +98,16 @@ def explicitly_requests_authored_event(choice_id: str, text: str) -> bool:
         return mentions("裂縫", "屏障") and contains_non_negated_phrase(
             normalized, ("帶我去看", "去看", "一起看", "看看", "瞧瞧")
         )
+    if choice_id == "accept_elder_proposal":
+        return mentions("達索", "长老会", "長老會") and mentions("維塔", "维塔") and contains_non_negated_phrase(
+            normalized, ("協助奪取", "协助夺取", "幫長老會奪取", "帮长老会夺取", "替長老會奪取", "替长老会夺取")
+        )
+    if choice_id == "refuse_elder_proposal":
+        return mentions(
+            "不會替長老會奪取", "不会替长老会夺取", "不願替長老會奪取", "不愿替长老会夺取",
+            "拒絕協助長老會奪取", "拒绝协助长老会夺取", "不會幫長老會奪取", "不会帮长老会夺取",
+            "不會替你奪取", "不会替你夺取",
+        ) and mentions("維塔", "维塔", "她的力量")
     # 階段二邊境抉擇（E2-3）：只在對塞特明確表態時才交給敘事 AI 複查。
     if choice_id == "border_help_both":
         # This choice gives both people help and awards items. A promise to

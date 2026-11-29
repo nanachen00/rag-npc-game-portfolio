@@ -8,7 +8,7 @@ from backend.rules.ending_rules import EndingRules
 
 
 class StateManager:
-    """狀態管理器：整合數值計算、階段推進、真相保底與玩家轉化邏輯 (草案 v3 規格)"""
+    """Legacy draft rules helper; live turns use GameOrchestrator."""
 
     @staticmethod
     def process_turn(
@@ -20,7 +20,7 @@ class StateManager:
     ) -> Tuple[GameState, List[str], Optional[str]]:
         """
         每回合核心處理流程：
-        1. 處理危險事件與玩家死亡/轉化判定
+        1. 處理危險事件與玩家死亡判定
         2. 套用固定事件或單回合 AI 數值增減 (含階段封頂與兩段式篡奪攔截)
         3. 檢查階段自動切換與真相保底機制
         4. 算當前可選結局清單
@@ -60,9 +60,10 @@ class StateManager:
         if event_id in ("E2-2", "E3-1"):
             is_alive, reason = EventRules.evaluate_danger_event(game_state, event_id, danger_action_args)
             if not is_alive:
-                # 玩家死亡：執行轉化程序
-                StateManager.handle_player_death_and_transformation(game_state)
-                system_message = f"【危險觸發】{reason} 玩家語音輸入已暫停，已選擇轉化為世界原生生物。"
+                game_state.game_status = "game_over"
+                game_state.final_ending = None
+                game_state.story_phase = StoryPhase.ACT4_ENDING
+                return game_state, [], f"【危險觸發】{reason}"
 
         # -----------------------------------------------------------------
         # 2. 自動計算並封頂 axis / usurp / relation
@@ -135,22 +136,6 @@ class StateManager:
         available_endings = EndingRules.evaluate_available_endings(game_state)
 
         return game_state, available_endings, system_message
-
-    @staticmethod
-    def handle_player_death_and_transformation(game_state: GameState, choice_race: str = "spirit") -> GameState:
-        """
-        處理玩家死亡與轉化邏輯：
-        1. 標記已轉化 (is_transformed = True)
-        2. 永久關閉【新夢】與【塵歸】結局
-        3. 生死簿開始記錄玩家名字
-        """
-        game_state.flags["is_transformed"] = True
-        game_state.flags["transformed_race"] = choice_race  # 'spirit', 'mummy', 'human'
-        
-        # 轉化後艾倫通訊中斷，篡奪值不再因艾倫任務上升
-        game_state.flags["alan_communication_severed"] = True
-
-        return game_state
 
 if __name__ == "__main__":
     print("=== 正在測試草案 v3 StateManager 邏輯 ===")

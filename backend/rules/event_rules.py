@@ -90,7 +90,7 @@ class EventRules:
             if has_name or has_map or andre_help:
                 return True, "成功脫身：通過審判考驗或獲得援助。"
             else:
-                return False, "脫身失敗：木乃伊碎裂為裂沙者攻擊主角，主角死亡並觸發轉化程序。"
+                return False, "脫身失敗：木乃伊碎裂為裂沙者攻擊主角，主角死亡，旅程結束。"
 
         # (2) E3-1 長老會的提議 (灰燼之根追殺)
         elif event_id == "E3-1":
@@ -101,7 +101,7 @@ class EventRules:
             if andre_rel >= 40 or has_map or vidalia_rel >= 60:
                 return True, "成功脫身：借助陣營庇護或地理優勢甩開灰燼之根追殺。"
             else:
-                return False, "脫身失敗：遭灰燼之根部隊包圍，主角死亡並觸發轉化程序。"
+                return False, "脫身失敗：遭灰燼之根部隊包圍，主角死亡，旅程結束。"
 
         return True, "非危險事件，預設安全。"
 

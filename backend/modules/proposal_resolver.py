@@ -382,6 +382,10 @@ class ProposalResolver:
             state.game_status = "completed"
             state.final_ending = choice.ending_id
             state.story_phase = StoryPhase.ACT4_ENDING
+        elif choice.game_over:
+            state.game_status = "game_over"
+            state.final_ending = None
+            state.story_phase = StoryPhase.ACT4_ENDING
         effect: dict[str, object] = {
             "operation_type": OperationType.ADVANCE_STORY.value,
             "story_choice_id": choice.choice_id,
@@ -402,6 +406,9 @@ class ProposalResolver:
             effect["final_ending"] = choice.ending_id
             effect["game_status"] = state.game_status
             return f"已完成「{choice.next_chapter_title}」。", effect
+        if choice.game_over:
+            effect["game_status"] = state.game_status
+            return f"已結束「{choice.next_chapter_title}」。", effect
         if choice.choice_id == "review_demo_findings":
             if choice.target_npc_id not in event.witness_ids:
                 raise ProposalRuleViolation("report_recipient_missing", "Reporting requires the recipient to witness it.")

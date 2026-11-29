@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from backend.content.scenes import SCENES
 from backend.content.world_scenes import build_world_scene
 from backend.main import create_app
+from backend.modules.state_manager import StateManager
 from backend.rules.event_rules import EventRules
 from backend.schemas.game_state import GameState
 from test_demo_story_flow import _start
@@ -237,6 +238,17 @@ def test_e3_1_fissure_map_escape_condition_remains_distinct_from_travel_graph() 
         "liuchen_valley" not in scene.allowed_destinations
         for scene in SCENES.values()
     )
+
+
+def test_legacy_danger_helper_ends_game_without_resurrecting_player() -> None:
+    state = GameState(session_id="e3-1-death")
+    ended, endings, message = StateManager.process_turn(state, event_id="E3-1")
+
+    assert ended.game_status == "game_over"
+    assert ended.flags["is_transformed"] is False
+    assert ended.final_ending is None
+    assert endings == []
+    assert "旅程結束" in message
 
 
 def test_destination_is_part_of_idempotency_content(tmp_path) -> None:

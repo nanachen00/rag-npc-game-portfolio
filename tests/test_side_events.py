@@ -125,7 +125,14 @@ def test_warning_event_is_forced_once_usurp_first_reaches_75() -> None:
 def test_warning_event_is_not_inserted_into_veta_or_repeated() -> None:
     veta = _warning_state()
     veta.story_progress.node_id = "veta_usurp_warning"
+    veta.current_scene_id = "veta_source"
     assert pending_warning_choices(veta) == ()
+
+    before_source = _warning_state()
+    before_source.story_progress.node_id = "veta_route_ready"
+    assert [choice.choice_id for choice in pending_warning_choices(before_source)] == [
+        "warning_witness", "warning_expose_elders"
+    ]
 
     done = _warning_state()
     done.flags["warning_event_done"] = True
