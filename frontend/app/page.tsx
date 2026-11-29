@@ -280,11 +280,15 @@ export default function Home() {
     : gameState?.world_scene.npc_id === activeNpcId
     ? playerChoices : playerChoices.filter(choice => choice.action_mode === "movement" || choice.target_npc_id === activeNpcId);
   const npcChoices = npcChoiceSet?.npcId === activeNpcId ? npcChoiceSet.choices : [];
-  const visibleChoices = activeLandmark ? playerChoices
+  const candidateChoices = activeLandmark ? playerChoices
     : activeNpcId === "vidalia" && scene.scene_id === "minglin" ? sceneChoices
       : [...sceneChoices, ...npcChoices]
-        .filter(choice => choice.choice_id !== "walk_to_council")
-        .slice(0, 4);
+        .filter(choice => choice.choice_id !== "walk_to_council");
+  const uniqueChoices = candidateChoices.filter((choice, index) =>
+    candidateChoices.findIndex(other => other.choice_id === choice.choice_id) === index
+  );
+  const visibleChoices = activeLandmark || (activeNpcId === "vidalia" && scene.scene_id === "minglin")
+    ? uniqueChoices : uniqueChoices.slice(0, 4);
   const reportChoice = playerChoices.find(choice => choice.choice_id === "review_demo_findings");
 
   useEffect(() => {

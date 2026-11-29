@@ -172,8 +172,8 @@ export default function MinglinGame({ backgroundUrl, sceneId, sceneName, tilemap
           this.player = this.add.image(playerX, playerY, "traveler").setOrigin(0.5, 1).setDisplaySize(56, 100).setDepth(playerY);
           for (const actor of actors ?? []) {
             const npcId = actor.name as NpcId;
-            const isNpc = isNpcId(npcId);
-            if (!isNpc && actor.name !== "landmark") continue;
+            const isNpc = actor.type === "npc" && isNpcId(npcId);
+            if (!isNpc && actor.type !== "landmark") continue;
             const npcX = actor.x ?? 0;
             const npcY = actor.y ?? 0;
             const targetId: InteractionTarget = isNpc ? npcId : "landmark";
