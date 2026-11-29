@@ -39,6 +39,14 @@ def build_alan_hud(state: GameState, next_step: str | None = None) -> AlanHud:
 
     label = _label(state)
     usurp = state.usurp
+    if state.game_status == "completed":
+        return AlanHud(
+            label=label,
+            display_value=usurp,
+            tone="calm",
+            message=f"旅程已結束。結局：{state.final_ending}。",
+            event_key="alan:completed",
+        )
     if state.story_phase == StoryPhase.USURP_COUNTDOWN or usurp >= 90:
         countdown = max(0, min(3, state.usurp_countdown_turns))
         return AlanHud(

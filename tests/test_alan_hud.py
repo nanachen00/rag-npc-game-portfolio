@@ -45,3 +45,22 @@ def test_alan_reports_override_countdown_without_exposing_private_state() -> Non
     assert hud.countdown_turns == 2
     assert hud.label == "艾倫連線"
     assert "world" not in hud.model_dump()
+
+
+def test_completed_usurp_hud_does_not_show_active_countdown() -> None:
+    state = GameState(
+        session_id="alan-usurp-ending",
+        current_scene_id="veta_source",
+        game_status="completed",
+        final_ending="篡夢",
+        usurp=90,
+        story_phase=StoryPhase.USURP_COUNTDOWN,
+        usurp_countdown_turns=3,
+        truth_level=3,
+    )
+
+    hud = build_alan_hud(state)
+
+    assert hud.message == "旅程已結束。結局：篡夢。"
+    assert hud.countdown_turns is None
+    assert hud.event_key == "alan:completed"

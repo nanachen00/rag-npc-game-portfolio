@@ -599,7 +599,7 @@ DEMO_STORY_CHOICES: tuple[DemoStoryChoiceDefinition, ...] = (
     _choice(
         "contact_alan_observer", "memory_truth_ab", "memory_library",
         "回應觀測者艾倫", "我回應藏庫中出現的外界通訊。",
-        "觀測者艾倫承認：外界技術評議會把維塔的永生夢境當成可長期保存意識的資料系統，而你的進入重新啟動了被壓住的因果衝突。",
+        "觀測者艾倫承認：外界的技術神權評議會把維塔維持的世界當成可長期保存意識的資料系統，而你的進入重新啟動了被壓住的因果衝突。",
         "memory_truths_complete", "真相三：夢境之外",
         rule_event_id="Truth_C", reveal_clue_ids=("truth_c_alan_transmission",),
         speaker_npc_id="alan",
@@ -697,17 +697,17 @@ DEMO_STORY_CHOICES: tuple[DemoStoryChoiceDefinition, ...] = (
     ),
     _choice(
         "veta_q2_control", "veta_question_two", "veta_source",
-        "把記憶當成可以控制的資料", "我回答維塔：記憶只是可以重寫的資料，應由能掌控它的人決定。",
-        "世界邊緣的裂痕同時張開。你把問答變成奪權宣告，維塔的控制權開始動搖。",
+        "把記憶交給外界組織控制", "我回答維塔：我願意讓技術神權評議會決定哪些記憶能留下。",
+        "世界邊緣的裂痕同時張開。外界連線趁隙加深，技術神權評議會開始奪取維塔的力量。",
         "veta_usurp_warning", "篡夢警告",
         speaker_npc_id="veta",
         rule_event_id="VETA_Q2_CONTROL", epilogue_answer_key="answer_q2",
-        epilogue_answer_value="記憶只是可以重寫的資料，應由能掌控它的人決定。",
+        epilogue_answer_value="我願意讓技術神權評議會決定哪些記憶能留下。",
     ),
     _choice(
         "confirm_usurp_after_warning", "veta_usurp_warning", "veta_source",
-        "在五次警告脈衝後仍選擇奪權", "我理解警告，仍要在第五次脈衝後奪取維塔的控制權。",
-        "五次警告脈衝逐一熄滅，你仍沒有退後。篡夢倒數啟動，其他世界去向隨控制權關閉。",
+        "五次警告脈衝後仍讓評議會奪權", "我理解警告，仍選擇讓技術神權評議會奪取維塔的力量。",
+        "五次警告脈衝逐一熄滅，你仍未切斷外界連線。技術神權評議會的篡奪倒數啟動，其他世界去向隨控制權關閉。",
         "veta_final_choice", "維塔三問：世界的去向",
         speaker_npc_id="veta",
         rule_event_id="VETA_USURP_CONFIRM",
@@ -738,8 +738,8 @@ DEMO_STORY_CHOICES: tuple[DemoStoryChoiceDefinition, ...] = (
     ),
     _choice(
         "choose_usurp", "veta_final_choice", "veta_source",
-        "奪取維塔的夢", "我選擇奪取維塔的控制權，讓夢境服從我的意志。",
-        "你取代沉睡巨龍成為夢的控制者。世界得以延續，代價是所有記憶都開始依附你的意志。",
+        "讓外部組織奪走維塔之力", "我放任技術神權評議會奪取維塔的力量。",
+        "技術神權評議會奪走維塔的力量。世界的控制權落入外界組織手中，維塔無法再按自己的意願創造。",
         "ending_usurp", "結局：篡夢", ending_id="篡夢",
     ),
     # -----------------------------------------------------------------

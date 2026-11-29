@@ -345,9 +345,14 @@ def test_every_authored_story_edge_is_playable_end_to_end(tmp_path) -> None:
                 if choice_id == "contact_alan_observer":
                     assert turn["story"]["dialogue"][0]["speaker_id"] == "alan"
                     assert turn["story"]["dialogue"][0]["speaker_name"] == "艾倫・沃克"
+                    assert "技術神權評議會" in turn["story"]["dialogue"][0]["text"]
                 if choice_id.startswith("veta_q") or choice_id == "confirm_usurp_after_warning":
                     assert turn["story"]["dialogue"][0]["speaker_id"] == "veta"
                     assert turn["story"]["dialogue"][0]["speaker_name"] == "維塔"
+                if choice_id in {"veta_q2_control", "confirm_usurp_after_warning", "choose_usurp"}:
+                    dialogue = " ".join(line["text"] for line in turn["story"]["dialogue"])
+                    assert "技術神權評議會" in dialogue
+                    assert "你取代沉睡巨龍" not in dialogue
                 state = turn["state"]
 
             choices = client.get(f"/api/game/{route_name}/choices").json()
