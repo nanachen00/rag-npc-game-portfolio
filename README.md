@@ -142,7 +142,7 @@ rag-npc-game/
 │   ├── schemas/                     Pydantic：行動、提案、操作、狀態、記憶、玩家投影
 │   ├── generation/                  規則 planner、模型 adapter、2D／3D 工作處理
 │   ├── modules/                     現行 ProposalResolver 與待整合的 C 引擎
-│   ├── rules/                       C 的固定事件、數值、階段與結局規則草案
+│   ├── rules/                       C 的固定事件與階段規則、已採用的結局數值
 │   ├── database/                    SQLAlchemy 表、Session、repository、交易、遷移入口
 │   └── prompts/                     解析／結局模板，未接成現行完整主流程
 ├── frontend/                        Next.js、React、Phaser、Babylon.js
