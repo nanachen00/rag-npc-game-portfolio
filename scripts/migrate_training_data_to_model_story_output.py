@@ -125,6 +125,11 @@ def migrate_file(
     check: bool,
     destination: Path | None = None,
 ) -> bool:
+    if not check:
+        if destination is None:
+            raise ValueError("An independent destination is required; source data cannot be overwritten")
+        if destination.resolve() == path.resolve():
+            raise ValueError("Destination must differ from the author source file")
     changed = False
     converted_lines: list[str] = []
     for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
@@ -179,10 +184,10 @@ def migrate_file(
             json.dumps(row, ensure_ascii=False, separators=(",", ":"))
         )
 
-    output_path = destination or path
-    if not check and (changed or destination is not None):
-        output_path.parent.mkdir(parents=True, exist_ok=True)
-        output_path.write_text(
+    if not check:
+        assert destination is not None
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_text(
             "\n".join(converted_lines) + "\n",
             encoding="utf-8",
         )
@@ -202,6 +207,10 @@ def main() -> int:
     args = parser.parse_args()
     if args.check and args.output_dir:
         parser.error("--check and --output-dir cannot be used together")
+    if not args.check and args.output_dir is None:
+        parser.error("--output-dir is required to preserve the author source data")
+    if args.output_dir and args.output_dir.resolve().is_relative_to(DATA_DIR.resolve()):
+        parser.error("--output-dir must be outside the author data directory")
 
     changed_files = []
     exported_files = []

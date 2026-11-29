@@ -8,6 +8,8 @@ import json
 from pathlib import Path
 import sys
 
+from pydantic import ValidationError
+
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT_DIR))
@@ -62,7 +64,7 @@ def validate_data_dir(data_dir: Path) -> tuple[int, int]:
                 try:
                     target = json.loads(message["content"])
                     ModelStoryOutput.model_validate(target)
-                except (KeyError, TypeError, json.JSONDecodeError) as exc:
+                except (KeyError, TypeError, json.JSONDecodeError, ValidationError) as exc:
                     raise ValueError(
                         f"{path}:{line_number}: invalid assistant target "
                         f"{message_index}"

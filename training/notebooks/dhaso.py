@@ -3,6 +3,7 @@
 支援 7B 模型與多輪動態 JSON 輸出的微調訓練（角色：達索）
 """
 
+import os
 import torch
 from unsloth import FastLanguageModel, is_bfloat16_supported
 from unsloth.chat_templates import train_on_responses_only
@@ -36,9 +37,9 @@ model = FastLanguageModel.get_peft_model(
     max_seq_length = max_seq_length,
 )
 
-print("正在載入並處理達索動態 JSON 訓練資料集...")
-# 指向轉換後的動態 JSON 訓練集（包含 axis, usurp, line）
-dataset_filename = "training/data/npc_train_dhaso.jsonl"
+print("正在載入並處理達索人格訓練資料集...")
+# 可用 TRAINING_DATA_FILE 指向獨立標準化副本；人格目標不含遊戲狀態數值。
+dataset_filename = os.environ.get("TRAINING_DATA_FILE", "training/data/npc_train_dhaso.jsonl")
 raw_dataset = load_dataset("json", data_files=dataset_filename, split="train")
 
 # 套用 Qwen 的 ChatML 對話模板（完整支援單輪與多輪對話）
@@ -62,7 +63,7 @@ training_args = TrainingArguments(
     per_device_train_batch_size = 1,          # 7B 較大，batch size 設 1
     gradient_accumulation_steps = 8,          # 累積梯度相當於 batch size 8
     warmup_steps = 5,
-    num_train_epochs = 4,                     # 改為 4 個 epoch，確保模型穩定輸出 JSON 格式與數值
+    num_train_epochs = 4,                     # 改為 4 個 epoch，訓練人格與正式輸出格式
     learning_rate = 2e-4,
     fp16 = not is_bfloat16_supported(),
     bf16 = is_bfloat16_supported(),

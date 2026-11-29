@@ -1,4 +1,5 @@
 import json
+import os
 import torch
 from datasets import Dataset
 from sklearn.model_selection import train_test_split
@@ -11,40 +12,24 @@ from transformers import TrainingArguments, DataCollatorForSeq2Seq
 # 1. 參數設定
 # ==========================================
 MODEL_NAME = "unsloth/Qwen2.5-7B-Instruct-bnb-4bit" # 4-bit 量化，16GB VRAM 可輕鬆訓練
-DATA_PATH = "training/data/npc_train_andre.jsonl"
+DATA_PATH = os.environ.get("TRAINING_DATA_FILE", "training/data/npc_train_andre.jsonl")
 OUTPUT_DIR = "training/outputs/andre_lora_model"
 MAX_SEQ_LENGTH = 2048
 
 # ==========================================
-# 2. 載入資料並進行「好感度分層抽樣」
+# 2. 載入資料並固定種子切分
 # ==========================================
 raw_data = []
-delta_categories = []
-
 with open(DATA_PATH, "r", encoding="utf-8") as f:
     for line in f:
-        if not line.strip():
-            continue
-        item = json.loads(line)
-        raw_data.append(item)
-        
-        # 取得最後一輪 assistant 的 relation_delta 作為分層依據
-        last_assistant_msg = [m for m in item["messages"] if m["role"] == "assistant"][-1]["content"]
-        delta = json.loads(last_assistant_msg)["relation_delta"]
-        
-        # 分成三類：負向(-)、零(0)、正向(+)，確保驗證集與訓練集都有好感變化樣本
-        if delta < 0:
-            delta_categories.append("neg")
-        elif delta > 0:
-            delta_categories.append("pos")
-        else:
-            delta_categories.append("zero")
+        if line.strip():
+            raw_data.append(json.loads(line))
 
+# 好感數值由後端判定，正式人格目標不含 relation_delta。
 train_list, eval_list = train_test_split(
-    raw_data, 
-    test_size=0.1, 
-    random_state=42, 
-    stratify=delta_categories
+    raw_data,
+    test_size=0.1,
+    random_state=42,
 )
 
 print(f"總筆數: {len(raw_data)} | 訓練集: {len(train_list)} | 驗證集: {len(eval_list)}")

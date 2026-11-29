@@ -3,10 +3,13 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from scripts.migrate_training_data_to_model_story_output import (
     DATASET_FILENAMES,
     DATA_DIR,
     _convert_target,
+    main as migrate_main,
     migrate_file,
 )
 from scripts.validate_training_data import validate_data_dir
@@ -96,6 +99,50 @@ def test_migration_preserves_context_and_converts_every_assistant(
         "再比對兩份證詞。",
     ]
     assert not migrate_file(destination, "andre", check=True)
+
+
+def test_migration_rejects_in_place_output(tmp_path: Path, monkeypatch) -> None:
+    source = tmp_path / "source.jsonl"
+    original = json.dumps({"messages": [
+        _message("system", "原始設定"),
+        _message("user", "你好"),
+        _message("assistant", "你好。"),
+    ]}, ensure_ascii=False) + "\n"
+    source.write_text(original, encoding="utf-8")
+
+    with pytest.raises(ValueError, match="independent destination"):
+        migrate_file(source, "andre", check=False)
+    with pytest.raises(ValueError, match="must differ"):
+        migrate_file(source, "andre", check=False, destination=source)
+    assert source.read_text(encoding="utf-8") == original
+
+    monkeypatch.setattr("sys.argv", ["migrate_training_data"])
+    with pytest.raises(SystemExit) as exc:
+        migrate_main()
+    assert exc.value.code == 2
+    monkeypatch.setattr("scripts.migrate_training_data_to_model_story_output.DATA_DIR", tmp_path)
+    monkeypatch.setattr("sys.argv", ["migrate_training_data", "--output-dir", str(tmp_path)])
+    with pytest.raises(SystemExit) as exc:
+        migrate_main()
+    assert exc.value.code == 2
+    assert source.read_text(encoding="utf-8") == original
+
+
+def test_validator_reports_dataset_line_for_schema_error(tmp_path: Path, monkeypatch) -> None:
+    filename = "invalid.jsonl"
+    monkeypatch.setattr("scripts.validate_training_data.DATASET_FILENAMES", {"andre": filename})
+    (tmp_path / filename).write_text(json.dumps({"messages": [
+        _message("system", "ModelStoryOutput"),
+        _message("user", "你好"),
+        _message("assistant", json.dumps({
+            "intent_summary": "回應",
+            "npc_dialogue": [],
+            "event_proposals": [],
+        }, ensure_ascii=False)),
+    ]}, ensure_ascii=False) + "\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="invalid.jsonl:1: invalid assistant target 1"):
+        validate_data_dir(tmp_path)
 
 
 def test_all_author_datasets_export_and_validate_without_rewriting_sources(

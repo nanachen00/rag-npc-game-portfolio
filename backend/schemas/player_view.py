@@ -68,7 +68,7 @@ def project_navigation(state: GameState) -> PlayerNavigationView:
             "這條調查已完成。可從旅途地圖探索另一條路線。"
         )
     elif investigations:
-        objective = "下一步：" + "／".join(c.label for c in investigations[:2]) + "。走近地標按 E 調查。"
+        objective = "下一步：" + "／".join(c.label for c in investigations[:2]) + "。走近人物或地標按 E 查看選項。"
     elif routes:
         names = "／".join(require_scene(scene_id).display_name for scene_id in routes)
         objective = f"下一步：前往{names}，繼續調查。"

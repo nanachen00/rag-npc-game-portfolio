@@ -825,6 +825,8 @@ def test_map_routes_are_server_choices_and_unlock_after_investigation(tmp_path):
             "expected_state_version":route["state"]["state_version"],
         })
         assert result.status_code == 200 and result.json()["state"]["current_scene_id"] == "liuchen_valley"
+        objective = result.json()["state"]["navigation"]["objective"]
+        assert "走近人物或地標按 E 查看選項" in objective
 
 
 def test_typed_dialogue_choice_advances_once_without_automatic_travel(tmp_path):

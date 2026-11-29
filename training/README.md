@@ -30,7 +30,7 @@
 
 ## 非破壞性標準化
 
-所有操作必須先 SSH 到校機，再於 `infra/npc_gateway/compose.yaml` 的 Docker runtime 內執行。先輸出獨立副本，不要直接覆寫作者原始 JSONL：
+所有操作必須先 SSH 到校機，再於 `infra/npc_gateway/compose.yaml` 的 Docker runtime 內執行。先輸出獨立副本，不要直接覆寫作者原始 JSONL。遷移器現在必須明確指定 `--output-dir`；省略參數或指定原始資料目錄會直接拒絕執行：
 
 ```bash
 docker compose -f infra/npc_gateway/compose.yaml exec runtime sh -lc '
@@ -55,7 +55,7 @@ docker compose -f infra/npc_gateway/compose.yaml exec runtime sh -lc '
 
 ## 重訓邊界
 
-標準化資料不會自動改變現有 LoRA 權重。只有在人工抽查情境沒有被錯誤改寫後，才把 `TRAINING_DATA_FILE` 指向標準化副本並於 Docker 訓練環境重訓。重訓完成後仍須保留舊權重、記錄新權重雜湊，並分開比較原始模型探針與 Gateway 守門後成績。
+標準化資料不會自動改變現有 LoRA 權重。八個訓練入口都接受 `TRAINING_DATA_FILE` 指向各自的標準化副本；先執行上面的驗證與人工情境抽查，再於 Docker 訓練環境重訓。安德烈入口以固定種子切分資料，不再從人格目標讀取由後端負責的 `relation_delta`。重訓完成後仍須保留舊權重、記錄新權重雜湊，並分開比較原始模型探針與 Gateway 守門後成績。這一階段只整理資料與入口，沒有啟動重訓。
 
 GitHub 的 `train` 分支是另一套無共同祖先的 RAG 實驗，不是這八份 NPC LoRA 資料的統一格式來源，不應直接合併到 `main`。
 
