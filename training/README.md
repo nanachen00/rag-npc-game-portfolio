@@ -51,7 +51,9 @@ docker compose -f infra/npc_gateway/compose.yaml exec runtime sh -lc '
 - 清除人格樣本中的事件提案，避免模型學會直接改寫遊戲狀態。
 - 保留原始 `training/data/*.jsonl` 不變。
 
-2026-11-22 實際匯出結果為 3,437 筆資料、3,474 個 assistant 目標，八個檔案全部通過 runtime Pydantic 契約。
+原始八檔共 3,437 筆資料、3,474 個 assistant 目標。預設匯出會根據 [`review/author_conflicts.json`](review/author_conflicts.json) 的來源行號與雜湊隔離 5 筆明確違反作者設定的樣本：四筆維塔、一筆達索把「維塔醒來」教成世界與居民消失。若原始列內容或位置改變，匯出會失敗，需重新審核，不能靜默排除其他列。校機 Docker 已驗證訓練副本為 3,432 筆、3,469 個 assistant 目標，原始八檔雜湊不變；`--include-quarantined` 僅供內容比對，不應用於重訓。八個檔案都必須通過 runtime Pydantic 契約。
+
+仍待作者裁定的資料包括：門梅司文托低信任時稱主角為分身、塵歸令是否可由他反覆施展、外部組織「真理議會」是否為正式別名、百年審判到期後是否必須重新埋葬，以及達索所說「每個人死後都回聖火」究竟是宣傳還是世界規則。這些尚未列為確定違規，不能僅憑格式驗證宣稱整套資料已完成內容審核。
 
 ## 重訓邊界
 

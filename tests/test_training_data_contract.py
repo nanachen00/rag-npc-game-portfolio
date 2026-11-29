@@ -9,8 +9,10 @@ from scripts.migrate_training_data_to_model_story_output import (
     DATASET_FILENAMES,
     DATA_DIR,
     _convert_target,
+    load_quarantine,
     main as migrate_main,
     migrate_file,
+    verify_quarantine,
 )
 from scripts.validate_training_data import validate_data_dir
 
@@ -150,11 +152,15 @@ def test_all_author_datasets_export_and_validate_without_rewriting_sources(
 ) -> None:
     expected_rows = 0
     expected_targets = 0
+    quarantine = load_quarantine()
+    assert sum(map(len, quarantine.values())) == 5
     for npc_id, filename in DATASET_FILENAMES.items():
         source = DATA_DIR / filename
         source_text = source.read_text(encoding="utf-8")
-        for line in source_text.splitlines():
+        for line_number, line in enumerate(source_text.splitlines(), 1):
             if not line.strip():
+                continue
+            if line_number in quarantine.get(filename, {}):
                 continue
             row = json.loads(line)
             expected_rows += 1
@@ -167,6 +173,7 @@ def test_all_author_datasets_export_and_validate_without_rewriting_sources(
             npc_id,
             check=False,
             destination=tmp_path / filename,
+            quarantine=quarantine.get(filename),
         )
         assert source.read_text(encoding="utf-8") == source_text
 
@@ -177,3 +184,23 @@ def test_all_author_datasets_export_and_validate_without_rewriting_sources(
     assert set(path.name for path in tmp_path.glob("*.jsonl")) == set(
         DATASET_FILENAMES.values()
     )
+    assert (expected_rows, expected_targets) == (3432, 3469)
+
+
+def test_quarantine_refuses_changed_source_before_export(tmp_path: Path, monkeypatch) -> None:
+    source = tmp_path / "source.jsonl"
+    destination = tmp_path / "normalized.jsonl"
+    source.write_text('{"messages":"changed"}\n', encoding="utf-8")
+
+    monkeypatch.setattr("scripts.migrate_training_data_to_model_story_output.DATA_DIR", tmp_path)
+    with pytest.raises(ValueError, match="quarantine source changed"):
+        verify_quarantine({source.name: {1: "0" * 64}})
+    with pytest.raises(ValueError, match="quarantine source changed"):
+        migrate_file(
+            source,
+            "veta",
+            check=False,
+            destination=destination,
+            quarantine={1: "0" * 64},
+        )
+    assert not destination.exists()

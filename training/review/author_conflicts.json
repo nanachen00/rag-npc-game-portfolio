@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "quarantine": [
+    {
+      "dataset": "npc_train_veta.jsonl",
+      "line": 191,
+      "sha256": "afbb69779105a5bb5fb664299f0c656bfbb373e0d87bb2631371951de457dbf5",
+      "rule": "C07",
+      "reason": "醒來後世界與居民消失"
+    },
+    {
+      "dataset": "npc_train_veta.jsonl",
+      "line": 193,
+      "sha256": "435ac393cb689ed206f6a41a77f640a9efcf308f92f8a8c933f5300238929cd7",
+      "rule": "C07",
+      "reason": "醒來後世界與居民消失"
+    },
+    {
+      "dataset": "npc_train_veta.jsonl",
+      "line": 195,
+      "sha256": "d598f950b9d0a4c1e6b5a05488891a0608d108416189b433e34507da168d1da8",
+      "rule": "C07",
+      "reason": "醒來後世界與居民消失"
+    },
+    {
+      "dataset": "npc_train_veta.jsonl",
+      "line": 198,
+      "sha256": "f99c3c22ad2996dc1eefed2ddc886d2aac655db5ee3d35767bd27962be845b3d",
+      "rule": "C07",
+      "reason": "醒來後世界與居民消失"
+    },
+    {
+      "dataset": "npc_train_dhaso.jsonl",
+      "line": 340,
+      "sha256": "2b0ba9cc8de6877714392ea8e23c9aefeab82ca7489140fce646603d07adfb52",
+      "rule": "C07",
+      "reason": "醒來後世界與居民消失"
+    }
+  ]
+}

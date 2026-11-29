@@ -10,6 +10,7 @@ converts every assistant turn, and never teaches trusted GameState fields.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -18,6 +19,7 @@ from typing import Any
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT_DIR / "training" / "data"
+QUARANTINE_MANIFEST = ROOT_DIR / "training" / "review" / "author_conflicts.json"
 
 CHARACTER_PROMPTS = {
     "alan": """你是遊戲《夢龍》的 NPC「艾倫・沃克」。你是外界技術神權評議會的研究員與遠端觀測者，理性、目的導向，但不能替玩家決定世界結局。只依已授權的觀測與故事進度回答，不把未解鎖資料說成已知事實。你只扮演艾倫，不替玩家說話。""",
@@ -118,12 +120,50 @@ def _build_system_prompt(npc_id: str, original: str) -> str:
     return CHARACTER_PROMPTS[npc_id] + context_block + OUTPUT_CONTRACT
 
 
+def load_quarantine(path: Path = QUARANTINE_MANIFEST) -> dict[str, dict[int, str]]:
+    """Load exact source rows that contradict confirmed author world rules."""
+
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    if manifest.get("version") != 1 or not isinstance(manifest.get("quarantine"), list):
+        raise ValueError(f"{path}: unsupported quarantine manifest")
+    known_files = set(DATASET_FILENAMES.values())
+    excluded: dict[str, dict[int, str]] = {}
+    for entry in manifest["quarantine"]:
+        filename = entry["dataset"]
+        line_number = entry["line"]
+        digest = entry["sha256"]
+        if filename not in known_files or not isinstance(line_number, int) or line_number < 1:
+            raise ValueError(f"{path}: invalid quarantine source")
+        if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+            raise ValueError(f"{path}: invalid quarantine hash")
+        per_file = excluded.setdefault(filename, {})
+        if line_number in per_file:
+            raise ValueError(f"{path}: duplicate quarantine source {filename}:{line_number}")
+        per_file[line_number] = digest
+    return excluded
+
+
+def verify_quarantine(quarantine: dict[str, dict[int, str]]) -> None:
+    """Fail before creating any output if a reviewed source row has drifted."""
+
+    for filename, entries in quarantine.items():
+        source = DATA_DIR / filename
+        lines = source.read_text(encoding="utf-8").splitlines()
+        for line_number, expected_hash in entries.items():
+            if line_number > len(lines):
+                raise ValueError(f"{source}:{line_number}: quarantine source line missing")
+            actual_hash = hashlib.sha256(lines[line_number - 1].encode("utf-8")).hexdigest()
+            if actual_hash != expected_hash:
+                raise ValueError(f"{source}:{line_number}: quarantine source changed")
+
+
 def migrate_file(
     path: Path,
     npc_id: str,
     *,
     check: bool,
     destination: Path | None = None,
+    quarantine: dict[int, str] | None = None,
 ) -> bool:
     if not check:
         if destination is None:
@@ -132,8 +172,15 @@ def migrate_file(
             raise ValueError("Destination must differ from the author source file")
     changed = False
     converted_lines: list[str] = []
+    quarantined_lines: set[int] = set()
     for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         if not line.strip():
+            continue
+        if quarantine and line_number in quarantine:
+            actual_hash = hashlib.sha256(line.encode("utf-8")).hexdigest()
+            if actual_hash != quarantine[line_number]:
+                raise ValueError(f"{path}:{line_number}: quarantine source changed")
+            quarantined_lines.add(line_number)
             continue
         row = json.loads(line)
         messages = row.get("messages")
@@ -184,6 +231,9 @@ def migrate_file(
             json.dumps(row, ensure_ascii=False, separators=(",", ":"))
         )
 
+    if quarantine and quarantined_lines != set(quarantine):
+        raise ValueError(f"{path}: quarantine source line missing")
+
     if not check:
         assert destination is not None
         destination.parent.mkdir(parents=True, exist_ok=True)
@@ -204,13 +254,22 @@ def main() -> int:
         type=Path,
         help="write normalized copies here without changing author source data",
     )
+    parser.add_argument(
+        "--include-quarantined", action="store_true",
+        help="include known author-conflicting rows only for review, not training",
+    )
     args = parser.parse_args()
     if args.check and args.output_dir:
         parser.error("--check and --output-dir cannot be used together")
+    if args.check and args.include_quarantined:
+        parser.error("--include-quarantined requires --output-dir")
     if not args.check and args.output_dir is None:
         parser.error("--output-dir is required to preserve the author source data")
     if args.output_dir and args.output_dir.resolve().is_relative_to(DATA_DIR.resolve()):
         parser.error("--output-dir must be outside the author data directory")
+
+    quarantine = load_quarantine() if args.output_dir and not args.include_quarantined else {}
+    verify_quarantine(quarantine)
 
     changed_files = []
     exported_files = []
@@ -226,6 +285,7 @@ def main() -> int:
             npc_id,
             check=args.check,
             destination=destination,
+            quarantine=quarantine.get(filename),
         ):
             changed_files.append(path)
         if destination is not None:
@@ -236,6 +296,8 @@ def main() -> int:
             print(path.relative_to(ROOT_DIR))
         return 1
     if exported_files:
+        if quarantine:
+            print(f"Quarantined {sum(map(len, quarantine.values()))} author-conflicting source rows.")
         print("Exported normalized training data:")
         for path in exported_files:
             print(path)
