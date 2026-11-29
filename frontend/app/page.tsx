@@ -696,6 +696,8 @@ export default function Home() {
       } else if (cause instanceof ApiRequestError && ["STORY_CHOICE_UNAVAILABLE", "STORY_CHOICE_MISMATCH", "NPC_UNAVAILABLE"].includes(cause.code ?? "")) {
         pendingActionRef.current = null;
         setError(cause.message);
+      } else if (cause instanceof ApiRequestError && cause.code === "STORY_GENERATION_UNAVAILABLE") {
+        setError("角色暫時無法回應，這次行動尚未完成。請稍後再試。");
       } else {
         if (cause instanceof ApiRequestError && cause.code === "ACTION_ID_CONFLICT") {
           pendingActionRef.current = null;
@@ -704,6 +706,29 @@ export default function Home() {
       }
       setInput(text);
       setMessages(messages);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function checkProgress() {
+    if (!sessionId || busy) return;
+    setBusy(true);
+    try {
+      const latest = await requestJson<GameStateSummary>(`/api/game/${sessionId}/state`);
+      setGameState(latest);
+      const pending = pendingActionRef.current;
+      if (pending && latest.state_version <= pending.expectedStateVersion) {
+        setError("目前尚未看到新進度。若剛送出的行動仍在處理，請稍後再次確認。");
+      } else {
+        setPlayerChoices(await requestJson<PlayerChoice[]>(`/api/game/${sessionId}/choices`));
+        pendingActionRef.current = null;
+        if (pending) setInput("");
+        setError("");
+        setNotice("已同步最新遊戲進度，請確認目前可選的行動。");
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "暫時無法確認遊戲進度，請稍後再試。");
     } finally {
       setBusy(false);
     }
@@ -803,6 +828,14 @@ export default function Home() {
         </div>
 
         {!dialogueOpen && <div className="exploration-status"><p>{navigation?.objective ?? (minglinOpeningAndre ? "先與安德烈交談。" : "走近維達利亞，開始調查。")}</p><small>{notice || "WASD／點地面移動 · E 互動 · M 地圖 · J 手記 · 滾輪縮放"}</small></div>}
+
+        {ready && error && !dialogueOpen && <div className="game-error-banner" role="alert">
+          <p>{error}</p>
+          <div>
+            <button type="button" onClick={() => void checkProgress()} disabled={busy}>確認進度</button>
+            <button type="button" onClick={() => setError("")} aria-label="關閉錯誤提示">關閉</button>
+          </div>
+        </div>}
 
         <div className="touch-controls" aria-label="移動控制">
           <button type="button" className="touch-turn-left" onClick={() => turnPlayer(-1)} aria-label="向左轉身">↶</button>

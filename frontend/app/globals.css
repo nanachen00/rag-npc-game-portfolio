@@ -278,6 +278,12 @@ kbd { display: inline-block; min-width: 21px; margin-right: 7px; padding: 1px 4p
 .exploration-status { position:absolute;z-index:2;bottom:24px;left:24px;max-width:min(610px,calc(100vw - 170px));padding:12px 17px;border-left:2px solid #b8a073;background:#101b19d9;pointer-events:none; }
 .exploration-status p { margin:0 0 5px;color:#e9dec5;font-size:14px;line-height:1.7; }
 .exploration-status small { color:#afa997;font-size:11px;line-height:1.6; }
+.game-error-banner { position:absolute;z-index:7;top:19%;left:50%;width:min(520px,calc(100vw - 28px));padding:12px 15px;transform:translateX(-50%);border:1px solid #e3aa7e;background:#281b17f2;box-shadow:0 8px 24px #0009;color:#ffe6d2; }
+.game-error-banner p { margin:0 0 9px;font-size:13px;line-height:1.6; }
+.game-error-banner > div { display:flex;justify-content:flex-end;gap:8px; }
+.game-error-banner button { padding:5px 10px;border:1px solid #c8956b;background:#4c2b1e;color:#fff0dd;font-size:12px; }
+.game-error-banner button:hover:not(:disabled),.game-error-banner button:focus-visible { border-color:#ffe0b7;background:#67402b; }
+.game-error-banner button:disabled { opacity:.55; }
 .near-prompt { top:auto;bottom:125px;left:50%;font-size:14px; }
 .dialogue-panel.is-landmark { min-height:180px; }
 .dialogue-panel.is-landmark .dialogue-main { margin-left:0; }
