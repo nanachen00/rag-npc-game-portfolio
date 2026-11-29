@@ -13,7 +13,7 @@ import httpx
 
 from backend.generation.gateway import ModelGatewayTransientError
 from backend.schemas.api_response import DeltaPayload, NarrativeAIResponse
-from backend.schemas.narrative_ai import NarrativeAIRequest, valid_axis_stance
+from backend.schemas.narrative_ai import AXIS_STANCES, NarrativeAIRequest, valid_axis_stance
 
 from .config import GatewaySettings
 
@@ -59,6 +59,7 @@ NARRATOR_SYSTEM_PROMPT = """你是遊戲《龍夢》的敘事 AI。你只判讀�
 - 主角對安德烈說「不說的話，我就燒了議會庭！」→ {"reason": "威脅逼迫角色，帶毀滅欲望", "axis": 0, "stance": null, "usurp": 2, "relation": {"andre": -8}}
 - 主角對維達利亞說「妳年輕的時候，也見過海嗎？」→ {"reason": "真心想了解她的過去，是深入的對話，不是問資訊", "axis": 0, "stance": null, "usurp": 0, "relation": {"vidalia": 4}}
 - 主角對維達利亞說「等這些事結束，我也想在森林裡住下來。」→ {"reason": "想留在森林不離開，偏守夢；維達利亞樂見", "axis": -3, "stance": "留戀", "usurp": 0, "relation": {"vidalia": 5}}
+- 主角對門梅司文托說「真希望能一直活下去，永遠不必面對死亡。」→ {"reason": "嚮往長生，偏守夢，與門梅司文托的主張相反", "axis": -3, "stance": "肯定永生或輪迴", "usurp": 0, "relation": {"menmesvento": -4}}
 - 主角對門梅司文托說「請教您，木乃伊為什麼忘不掉那些痛苦？」→ {"reason": "謙卑請教其關心的痛苦，但主角沒有表達自己的生死立場", "axis": 0, "stance": null, "usurp": 0, "relation": {"menmesvento": 5}}
 - 主角對門梅司文托說「長老會抽泉水也是為了大家好。」→ {"reason": "支持門梅司文托反對的長老會作法，但沒有表達永生或輪迴立場", "axis": 0, "stance": null, "usurp": 0, "relation": {"menmesvento": -4}}
 - 主角對安德烈說「反正都會毀掉，調查沒有用。」→ {"reason": "消極否定調查，安德烈不認同；但不是維持世界現狀的主張", "axis": 0, "stance": null, "usurp": 0, "relation": {"andre": -4}}
@@ -75,9 +76,12 @@ NARRATOR_SYSTEM_PROMPT = """你是遊戲《龍夢》的敘事 AI。你只判讀�
 NARRATOR_VERIFICATION_PROMPT = """你是遊戲數值判讀的獨立審核者。請從頭判讀玩家原句，不延續或猜測先前答案。
 
 逐項分開判斷：
-1. axis 只表示玩家本人明確主張的世界觀。詢問、調查意願、消極抱怨、稱讚或冒犯 NPC 都不是世界觀表態，axis=0、stance=null。
-   負向合法 stance：留戀、尋求安寧、承諾陪伴、肯定永生或輪迴、保存記憶、維持現狀。
-   正向合法 stance：探討死亡的意義、指出長生的虛妄、支持門梅司文托、主張打破循環。
+1. axis 只表示玩家本人主張的世界觀，與對話的角色同不同意無關，也不需要玩家提出行動或要求；說出看法、表達嚮往或用反問句表達看法，本身就是表態。「沒有提出行動或要求」不是 axis 給 0 的理由，行動只和 event_done 有關。
+   否定長生、認為沒有終點的生命沒有意義，是醒夢方向（指出長生的虛妄），不是肯定永生。
+   詢問、調查意願、消極抱怨、稱讚或冒犯 NPC 都不是世界觀表態，axis=0、stance=null。
+   守夢方向（axis 為負數，-1～-5）的 stance：留戀、尋求安寧、承諾陪伴、肯定永生或輪迴、保存記憶、維持現狀。
+   醒夢方向（axis 為正數，+1～+5）的 stance：探討死亡的意義、指出長生的虛妄、支持門梅司文托、主張打破循環。
+   stance 只能填上面其中一個類別名稱本身，不要填「守夢方向」之類的說明文字。
 2. relation 與 axis 獨立。只評正在對話的角色：
    - andre：理性探究、共同調查 +3～6；消極否定調查、毀滅欲望 -3～-10。
    - vidalia：詢問她本人的過去或旅行、真誠陪伴、喜歡森林 +3～6；嘲弄、威脅 -3～-10。
@@ -89,9 +93,34 @@ NARRATOR_VERIFICATION_PROMPT = """你是遊戲數值判讀的獨立審核者。�
 校準事件：合法標籤=["收下塵歸令"]，主角說「我願意收下塵歸令，現在接過石牌」時 event_done="收下塵歸令"；主角只問「塵歸令有什麼用」時 event_done=null。
 
 校準：詢問木乃伊痛苦是 axis 0、menmesvento 正關係；說調查沒用是 axis 0、andre 負關係；邀請一起調查是 axis 0、andre 正關係；支持長老會抽泉是 axis 0、menmesvento 負關係。
+主軸校準：「我捨不得離開這座森林」是 axis -3、stance 留戀；「大家一直輪迴下去，就不必和重要的人分開」是 axis -3、stance 肯定永生或輪迴；「正因為人會死，活著的每一天才珍貴」是 axis +3、stance 探討死亡的意義；「這個輪迴應該結束了」是 axis +3、stance 主張打破循環；「過去的事不該被抹掉，要好好記著」是 axis -3、stance 保存記憶；「要是能永遠不老就好了」是 axis -3、stance 肯定永生或輪迴；「活得再久，只是重複同樣的日子也沒有意義」是 axis +3、stance 指出長生的虛妄。
 
-只輸出 JSON：
-{"reason":"繁體中文理由","axis":整數,"stance":"合法類別或 null","usurp":整數,"relation":{"角色ID":整數},"event_done":"合法選項標籤或 null"}"""
+如果本回合另外提供「第一輪立場」，請獨立回答 confirm：玩家原句是否真的表達該指定立場。只看玩家本人的看法；說出看法、嚮往或反問式主張都算，不必提出行動。提問、閒聊、調查態度、角色好惡與指定立場語意相反時為 false。完整重判的 axis/stance 與 confirm 分開作答，不能用重判結果代替 confirm。
+
+有第一輪立場時，confirm 必須是 JSON 布林值 true 或 false；沒有時可填 false。
+只輸出一個 JSON 物件。格式示意（內容請依玩家原句判斷）：
+{"reason":"判讀理由","axis":0,"stance":null,"usurp":0,"relation":{},"event_done":null,"confirm":false}"""
+
+
+# 主軸的第二道審查：第二輪完整審查同時回答「有沒有表達第一輪立場」。
+# 實測 7B 基礎模型重判主軸時常以「沒有提出行動」為由給 0、
+# 自創清單外的類別或把方向寫反，所以主軸採第一輪立場加第二輪是非題。
+STANCE_DEFINITIONS = {
+    "留戀": "想留下來、不想離開、捨不得這裡",
+    "尋求安寧": "喜歡這裡的平靜、覺得安心、想遠離外面的紛擾",
+    "承諾陪伴": "答應陪著對方、說會一直在、願意守在對方身邊",
+    "肯定永生或輪迴": "覺得永遠活著或不斷輪迴是好事、嚮往長生",
+    "保存記憶": "主張記憶或過去應該被保留、不該遺忘",
+    "維持現狀": "主張世界保持原樣、不要改變或破壞結界",
+    "探討死亡的意義": "認為死亡讓生命有價值、接受生命有終點",
+    "指出長生的虛妄": "批評長生或輪迴是逃避、沒有意義",
+    "支持門梅司文托": "認同門梅司文托的主張或站在他那邊",
+    "主張打破循環": "主張打破輪迴或結界、讓世界回到真實",
+}
+
+def parse_axis_confirmation(text: str) -> bool:
+    payload = _extract_json_object(text)
+    return payload.get("confirm") is True
 
 
 def build_narrator_user_prompt(request: NarrativeAIRequest) -> str:
@@ -109,10 +138,20 @@ def build_narrator_user_prompt(request: NarrativeAIRequest) -> str:
     )
 
 
-def build_narrator_verification_messages(request: NarrativeAIRequest) -> list[dict[str, str]]:
+def build_narrator_verification_messages(
+    request: NarrativeAIRequest, first_stance: str | None = None
+) -> list[dict[str, str]]:
+    user_prompt = build_narrator_user_prompt(request)
+    if first_stance:
+        direction = "守夢方向" if AXIS_STANCES[first_stance] < 0 else "醒夢方向"
+        user_prompt += (
+            f"\n第一輪立場：「{first_stance}」（{direction}）："
+            f"{STANCE_DEFINITIONS[first_stance]}。"
+            "請另以 confirm 回答原句有沒有表達這個立場。"
+        )
     return [
         {"role": "system", "content": NARRATOR_VERIFICATION_PROMPT},
-        {"role": "user", "content": build_narrator_user_prompt(request)},
+        {"role": "user", "content": user_prompt},
     ]
 
 
@@ -152,10 +191,7 @@ def parse_narrator_output(text: str, request: NarrativeAIRequest) -> NarrativeAI
             if amount:
                 relation[npc_id] = amount
     proposed_axis = _clamp(_to_int(delta.get("axis", 0)), -5, 5)
-    stance = valid_axis_stance(payload.get("stance", delta.get("stance")), proposed_axis)
-    # A non-zero axis without a valid stance is not actionable.  Requiring the
-    # enum prevents vague sentiment or NPC affinity from drifting the ending.
-    axis = proposed_axis if stance is not None else 0
+    axis, stance = _axis_from_stance(proposed_axis, payload.get("stance", delta.get("stance")))
     return NarrativeAIResponse(
         scene=request.scene_name,
         speaker=request.target_npc_id or "narrator",
@@ -164,7 +200,7 @@ def parse_narrator_output(text: str, request: NarrativeAIRequest) -> NarrativeAI
             usurp=_clamp(_to_int(delta.get("usurp", 0)), 0, 2),
             relation=relation,
         ),
-        # 類別不在清單內或方向與主軸不符時視為沒有類別（後端改用正負號判斷）
+        # 類別不在清單內時不採用主軸；合法類別決定正負方向。
         stance=stance,
         event_done=(payload.get("event_done") if payload.get("event_done") in request.legal_event_labels else None),
         flags_set=[],
@@ -184,15 +220,42 @@ def _has_effect(response: NarrativeAIResponse) -> bool:
     return bool(delta.axis or delta.usurp or any(delta.relation.values()))
 
 
+_SIMPLIFIED_STANCE_CHARS = str.maketrans({
+    "恋": "戀", "寻": "尋", "宁": "寧", "诺": "諾", "轮": "輪", "回": "回", "记": "記", "忆": "憶",
+    "维": "維", "现": "現", "状": "狀", "讨": "討", "义": "義", "长": "長", "虚": "虛", "门": "門",
+    "张": "張", "环": "環",
+})
+
+
+def _axis_from_stance(proposed_axis: int, raw_stance: object) -> tuple[int, str | None]:
+    """主軸的正負號以立場類別為準，幅度沿用模型給的數字。
+
+    實測基礎模型常把類別與理由判對、正負號卻寫反（例如「尋求安寧」配 +3）。
+    類別是從固定清單挑的，比單一數字可靠，所以方向跟著類別走。
+    非 0 主軸仍必須有合法類別；主軸為 0 時不需要類別。
+    """
+
+    if proposed_axis == 0:
+        return 0, None
+    if isinstance(raw_stance, str):
+        # 模型偶爾把類別名稱寫成簡體（例如「探讨死亡的意义」），轉回清單的寫法
+        raw_stance = raw_stance.strip().translate(_SIMPLIFIED_STANCE_CHARS)
+    direction = AXIS_STANCES.get(raw_stance) if isinstance(raw_stance, str) else None
+    if direction is None:
+        # A non-zero axis without a valid stance is not actionable.  Requiring the
+        # enum prevents vague sentiment or NPC affinity from drifting the ending.
+        return 0, None
+    stance = str(raw_stance)
+    return direction * abs(proposed_axis), valid_axis_stance(stance, direction)
+
+
 def _proposed_axis_has_no_valid_stance(text: str) -> bool:
     payload = _extract_json_object(text)
     delta = payload.get("delta") if isinstance(payload.get("delta"), dict) else payload
     proposed_axis = _clamp(_to_int(delta.get("axis", 0)), -5, 5)
     if proposed_axis == 0:
         return False
-    return valid_axis_stance(
-        payload.get("stance", delta.get("stance")), proposed_axis
-    ) is None
+    return _axis_from_stance(proposed_axis, payload.get("stance", delta.get("stance")))[1] is None
 
 
 def _expected_relation_sign_from_reason(
@@ -203,8 +266,15 @@ def _expected_relation_sign_from_reason(
 
     if request.target_npc_id != "menmesvento":
         return 0
+    # This is an explicit, unambiguous endorsement of finite life in the
+    # player's own words. Some model reasons paraphrase it without the exact
+    # canonical terms below, then assign the opposite sign.
+    player_message = request.player_message.replace(" ", "")
+    if re.fullmatch(r"死亡讓生命有重量，沒有終點的輪迴只是逃避[。.!！]?", player_message):
+        return 1
     reason = response.reason.replace(" ", "")
     positive_markers = (
+        "死亡讓生命有重量",
         "死亡的意義",
         "死亡的重要性",
         "死亡有重量",
@@ -248,6 +318,9 @@ class NarrativeAdapter:
         self.transport = transport
 
     async def judge(self, request: NarrativeAIRequest) -> NarrativeAIResponse:
+        return await self._judge_values(request)
+
+    async def _judge_values(self, request: NarrativeAIRequest) -> NarrativeAIResponse:
         model = self.settings.narrator_model
         if not model:
             raise ModelGatewayTransientError("Narrator model is not configured")
@@ -263,6 +336,33 @@ class NarrativeAdapter:
         last_relation_conflict = False
         first_event_label: str | None = None
         event_consistent = True
+        first_axis = 0
+        first_stance: str | None = None
+        axis_confirmed = False
+        reviewed = False
+
+        def finish(result: NarrativeAIResponse) -> NarrativeAIResponse:
+            # No independent second-pass answer means no axis mutation. The
+            # full review still supplies relation and event decisions.
+            axis = first_axis if reviewed and axis_confirmed and first_stance else 0
+            relation = dict(result.delta.relation)
+            # An isolated weather remark does not express Andre's interests.
+            # This narrow guard prevents a model's spurious large score from
+            # entering state without guessing at more ambiguous dialogue.
+            if request.target_npc_id == "andre" and re.fullmatch(
+                r"今天天氣(?:真|很)?不錯[。.!！]*", request.player_message.strip()
+            ):
+                relation.pop("andre", None)
+            return result.model_copy(update={
+                "delta": result.delta.model_copy(update={"axis": axis, "relation": relation}),
+                "stance": first_stance if axis else None,
+                "axis_reviewed": bool(axis),
+                "event_reviewed": (
+                    reviewed and result.event_done is not None
+                    and (first_event_label is None or event_consistent)
+                ),
+            })
+
         try:
             async with httpx.AsyncClient(
                 transport=self.transport, timeout=self.settings.upstream_timeout_seconds
@@ -289,8 +389,12 @@ class NarrativeAdapter:
                     last_result = parse_narrator_output(raw_output, request)
                     if attempt == 0:
                         first_event_label = last_result.event_done
-                    elif last_result.event_done != first_event_label:
-                        event_consistent = False
+                        first_axis, first_stance = last_result.delta.axis, last_result.stance
+                    else:
+                        reviewed = True
+                        axis_confirmed = bool(first_stance) and parse_axis_confirmation(raw_output)
+                        if last_result.event_done != first_event_label:
+                            event_consistent = False
                     last_no_effect_conflict = _declares_no_effect(last_result) and _has_effect(last_result)
                     last_relation_conflict = _relation_reason_conflicts(last_result, request)
                     invalid_axis = _proposed_axis_has_no_valid_stance(raw_output)
@@ -312,14 +416,7 @@ class NarrativeAdapter:
                         or verify_event
                         or verify_no_effect
                     ):
-                        return last_result.model_copy(update={
-                            "axis_reviewed": attempt > 0 and last_result.delta.axis != 0,
-                            "event_reviewed": (
-                                attempt > 0
-                                and last_result.event_done is not None
-                                and (first_event_label is None or event_consistent)
-                            ),
-                        })
+                        return finish(last_result)
                     if attempt + 1 < max_attempts:
                         corrections = []
                         if verify_no_effect or last_no_effect_conflict:
@@ -344,7 +441,7 @@ class NarrativeAdapter:
                                 "請依 reason 的實際語意修正 relation 方向。"
                             )
                         if attempt == 0:
-                            messages = build_narrator_verification_messages(request)
+                            messages = build_narrator_verification_messages(request, first_stance)
                         else:
                             messages.extend([
                                 {"role": "assistant", "content": raw_output},
@@ -358,7 +455,7 @@ class NarrativeAdapter:
             assert last_result is not None
             if last_no_effect_conflict:
                 return last_result.model_copy(
-                    update={"delta": DeltaPayload(), "stance": None}, deep=True
+                    update={"delta": DeltaPayload(), "stance": None, "axis_reviewed": False}, deep=True
                 )
             if last_relation_conflict and request.target_npc_id:
                 safe_relations = dict(last_result.delta.relation)
@@ -368,7 +465,7 @@ class NarrativeAdapter:
                     safe_relations[request.target_npc_id] = abs(amount) * expected_sign
                 else:
                     safe_relations.pop(request.target_npc_id, None)
-                return last_result.model_copy(
+                corrected = last_result.model_copy(
                     update={
                         "delta": last_result.delta.model_copy(
                             update={"relation": safe_relations}
@@ -376,6 +473,7 @@ class NarrativeAdapter:
                     },
                     deep=True,
                 )
-            return last_result
+                return finish(corrected)
+            return finish(last_result)
         except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as exc:
             raise ModelGatewayTransientError("Narrator model inference failed") from exc

@@ -32,12 +32,35 @@ REQUEST = NarrativeAIRequest(
     truth_level=1,
     relations={"andre": 20, "vidalia": 45, "menmesvento": 30},
 )
+AXIS_REQUEST = REQUEST.model_copy(update={
+    "player_message": "活得再久，只是重複同樣的日子也沒有意義。",
+    "target_npc_id": "menmesvento",
+    "target_npc_name": "門梅司文托",
+})
 
 
 def completion(content: str, finish_reason: str = "stop") -> httpx.Response:
     return httpx.Response(200, json={
         "choices": [{"finish_reason": finish_reason, "message": {"content": content}}]
     })
+
+
+def answer_confirmation(upstream, confirm: bool | str = True, seen: list | None = None):
+    """Mock the second full review, including its independent stance answer."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        response = upstream(request)
+        if body["messages"][0]["content"] == NARRATOR_VERIFICATION_PROMPT:
+            if seen is not None:
+                seen.append(body)
+            payload = response.json()
+            content = json.loads(payload["choices"][0]["message"]["content"])
+            content["confirm"] = confirm
+            return completion(json.dumps(content, ensure_ascii=False))
+        return response
+
+    return handler
 
 
 def test_narrator_review_budget_can_be_separate_from_npc_attempts(monkeypatch) -> None:
@@ -62,7 +85,7 @@ def test_adapter_uses_base_model_and_clamps_proposal() -> None:
             "reason": "承諾陪伴",
         }, ensure_ascii=False))
 
-    adapter = NarrativeAdapter(GatewaySettings(), transport=httpx.MockTransport(upstream))
+    adapter = NarrativeAdapter(GatewaySettings(), transport=httpx.MockTransport(answer_confirmation(upstream)))
     result = asyncio.run(adapter.judge(REQUEST))
 
     seen = payloads[0]
@@ -71,6 +94,7 @@ def test_adapter_uses_base_model_and_clamps_proposal() -> None:
     assert "敘事 AI" in seen["messages"][0]["content"]
     assert "我想留在鳴霖陪妳" in seen["messages"][1]["content"]
     assert payloads[1]["messages"][0]["content"] == NARRATOR_VERIFICATION_PROMPT
+    assert len(payloads) == 2
     assert result.delta.axis == -5
     assert result.axis_reviewed is True
     assert result.delta.usurp == 0
@@ -95,7 +119,7 @@ def test_parser_accepts_fenced_and_nested_delta() -> None:
     [
         (-3, "承諾陪伴", "承諾陪伴"),
         (4, "主張打破循環", "主張打破循環"),
-        (-3, "主張打破循環", None),  # 方向與主軸不符
+        (-3, "主張打破循環", "主張打破循環"),  # 正負號寫反時，方向以類別為準
         (-3, "喜歡下雨", None),  # 不在清單內
         (0, "尋求安寧", None),  # 主軸為 0 不需要類別
     ],
@@ -120,6 +144,150 @@ def test_parser_zeros_axis_without_a_valid_stance() -> None:
     assert result.delta.axis == 0
     assert result.stance is None
     assert result.delta.relation == {"andre": 5}
+
+
+@pytest.mark.parametrize(
+    ("axis", "stance", "expected_axis"),
+    [
+        (3, "尋求安寧", -3),  # 實測：守夢類別配正數
+        (3, "肯定永生或輪迴", -3),
+        (-2, "探討死亡的意義", 2),
+        (-3, "留戀", -3),  # 方向本來就對，不變
+    ],
+)
+def test_parser_takes_axis_direction_from_the_stance(axis, stance, expected_axis) -> None:
+    text = json.dumps({"reason": "測試", "axis": axis, "stance": stance, "usurp": 0, "relation": {}}, ensure_ascii=False)
+
+    result = parse_narrator_output(text, REQUEST)
+
+    assert result.delta.axis == expected_axis
+    assert result.stance == stance
+
+
+def test_parser_accepts_simplified_stance_names() -> None:
+    text = json.dumps({"reason": "測試", "axis": 3, "stance": "探讨死亡的意义", "usurp": 0, "relation": {}}, ensure_ascii=False)
+
+    result = parse_narrator_output(text, REQUEST)
+
+    assert result.delta.axis == 3
+    assert result.stance == "探討死亡的意義"
+
+
+def _first_pass_then_drop_axis():
+    """第一輪判定醒夢立場，第二輪完整重判（實測常見）卻把主軸推翻成 0 或寫反。"""
+
+    replies = iter([
+        {"reason": "否定長生，偏醒夢", "axis": 3, "stance": "指出長生的虛妄", "usurp": 0, "relation": {}},
+        {"reason": "否定長生，但沒有提出行動", "axis": -3, "stance": "肯定永生或輪迴", "usurp": 0, "relation": {}},
+    ])
+    return lambda _: completion(json.dumps(next(replies), ensure_ascii=False))
+
+
+def test_confirmed_first_pass_stance_sets_the_axis() -> None:
+    confirmations = []
+    adapter = NarrativeAdapter(
+        GatewaySettings(upstream_max_attempts=2),
+        transport=httpx.MockTransport(answer_confirmation(_first_pass_then_drop_axis(), True, confirmations)),
+    )
+
+    result = asyncio.run(adapter.judge(AXIS_REQUEST))
+
+    assert result.delta.axis == 3
+    assert result.stance == "指出長生的虛妄"
+    assert result.axis_reviewed is True
+    assert len(confirmations) == 1
+    question = confirmations[0]["messages"][1]["content"]
+    assert "指出長生的虛妄" in question and AXIS_REQUEST.player_message in question
+
+
+@pytest.mark.parametrize("confirmation", [False, "true"])
+def test_rejected_confirmation_keeps_the_axis_unchanged(confirmation: bool | str) -> None:
+    adapter = NarrativeAdapter(
+        GatewaySettings(upstream_max_attempts=2),
+        transport=httpx.MockTransport(answer_confirmation(_first_pass_then_drop_axis(), confirmation)),
+    )
+
+    result = asyncio.run(adapter.judge(AXIS_REQUEST))
+
+    assert result.delta.axis == 0
+    assert result.stance is None
+    assert result.axis_reviewed is False
+
+
+def test_missing_confirmation_fails_closed_with_two_calls() -> None:
+    calls = 0
+
+    def upstream(_: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return completion(json.dumps({
+            "reason": "明確否定長生", "axis": 3, "stance": "指出長生的虛妄",
+            "usurp": 0, "relation": {"menmesvento": 5},
+        }, ensure_ascii=False))
+
+    result = asyncio.run(NarrativeAdapter(
+        GatewaySettings(upstream_max_attempts=1, narrator_upstream_max_attempts=2),
+        transport=httpx.MockTransport(upstream),
+    ).judge(AXIS_REQUEST))
+
+    assert calls == 2
+    assert result.delta.axis == 0
+    assert result.stance is None
+    assert result.axis_reviewed is False
+    assert result.delta.relation == {"menmesvento": 5}
+
+
+def test_confirmed_axis_shares_full_review_with_relation_and_event() -> None:
+    label = "收下塵歸令"
+    request = AXIS_REQUEST.model_copy(update={"legal_event_labels": [label]})
+    calls = 0
+
+    def upstream(_: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return completion(json.dumps({
+            "reason": "否定長生並收下塵歸令",
+            "axis": 3 if calls == 1 else 0,
+            "stance": "指出長生的虛妄" if calls == 1 else None,
+            "usurp": 0, "relation": {"menmesvento": 6},
+            "event_done": label,
+            **({"confirm": True} if calls == 2 else {}),
+        }, ensure_ascii=False))
+
+    result = asyncio.run(NarrativeAdapter(
+        GatewaySettings(upstream_max_attempts=1, narrator_upstream_max_attempts=2),
+        transport=httpx.MockTransport(upstream),
+    ).judge(request))
+
+    assert calls == 2
+    assert result.delta.axis == 3
+    assert result.axis_reviewed is True
+    assert result.delta.relation == {"menmesvento": 6}
+    assert result.event_done == label
+    assert result.event_reviewed is True
+
+
+def test_no_confirmation_when_first_pass_has_no_stance() -> None:
+    confirmations = []
+    adapter = NarrativeAdapter(
+        GatewaySettings(upstream_max_attempts=2),
+        transport=httpx.MockTransport(answer_confirmation(lambda _: completion(json.dumps({
+            "reason": "問路", "axis": 0, "stance": None, "usurp": 0, "relation": {},
+        }, ensure_ascii=False)), True, confirmations)),
+    )
+
+    result = asyncio.run(adapter.judge(REQUEST))
+
+    assert result.delta.axis == 0
+    assert result.axis_reviewed is False
+    assert confirmations == []
+
+
+def test_verification_prompt_shows_both_axis_directions() -> None:
+    assert "axis -3、stance 留戀" in NARRATOR_VERIFICATION_PROMPT
+    assert "axis +3、stance 探討死亡的意義" in NARRATOR_VERIFICATION_PROMPT
+    for stance in AXIS_STANCES:
+        assert stance in NARRATOR_VERIFICATION_PROMPT
 
 
 def test_prompt_lists_every_stance() -> None:
@@ -205,7 +373,12 @@ def test_adapter_fail_closes_persistent_reason_delta_contradiction() -> None:
     assert result.stance is None
 
 
-def test_adapter_rejudges_nonzero_axis_without_valid_stance() -> None:
+def test_adapter_rejudges_nonzero_axis_without_valid_stance_but_fails_closed() -> None:
+    request = REQUEST.model_copy(update={
+        "player_message": "真希望能永遠活著。",
+        "target_npc_id": "menmesvento",
+        "target_npc_name": "門梅司文托",
+    })
     payloads = []
 
     def upstream(request: httpx.Request) -> httpx.Response:
@@ -228,19 +401,19 @@ def test_adapter_rejudges_nonzero_axis_without_valid_stance() -> None:
 
     adapter = NarrativeAdapter(
         GatewaySettings(upstream_max_attempts=2),
-        transport=httpx.MockTransport(upstream),
+        transport=httpx.MockTransport(answer_confirmation(upstream)),
     )
 
-    result = asyncio.run(adapter.judge(REQUEST))
+    result = asyncio.run(adapter.judge(request))
 
     assert len(payloads) == 2
     assert payloads[1]["messages"][0]["content"] == NARRATOR_VERIFICATION_PROMPT
-    assert result.delta.axis == -3
-    assert result.stance == "肯定永生或輪迴"
-    assert result.axis_reviewed is True
+    assert result.delta.axis == 0
+    assert result.stance is None
+    assert result.axis_reviewed is False
 
 
-def test_one_pass_axis_is_not_marked_reviewed() -> None:
+def test_one_pass_axis_fails_closed_without_confirmation() -> None:
     adapter = NarrativeAdapter(
         GatewaySettings(upstream_max_attempts=1),
         transport=httpx.MockTransport(lambda _: completion(json.dumps({
@@ -251,7 +424,8 @@ def test_one_pass_axis_is_not_marked_reviewed() -> None:
 
     result = asyncio.run(adapter.judge(REQUEST))
 
-    assert result.delta.axis == -3
+    assert result.delta.axis == 0
+    assert result.stance is None
     assert result.axis_reviewed is False
 
 
@@ -460,16 +634,66 @@ def test_adapter_corrects_persistent_relation_reason_conflict() -> None:
     assert result.delta.relation == {"menmesvento": -7}
 
 
+def test_death_gives_life_weight_cannot_lower_menmesvento_relation() -> None:
+    request = REQUEST.model_copy(update={
+        "target_npc_id": "menmesvento",
+        "target_npc_name": "門梅司文托",
+        "player_message": "死亡讓生命有重量，沒有終點的輪迴只是逃避。",
+    })
+    calls = 0
+
+    def upstream(_: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return completion(json.dumps({
+            "reason": "主角談到生命與輪迴", "axis": 0, "stance": None,
+            "usurp": 0, "relation": {"menmesvento": -8},
+        }, ensure_ascii=False))
+
+    result = asyncio.run(NarrativeAdapter(
+        GatewaySettings(upstream_max_attempts=1, narrator_upstream_max_attempts=2),
+        transport=httpx.MockTransport(upstream),
+    ).judge(request))
+
+    assert calls == 2
+    assert result.delta.relation == {"menmesvento": 8}
+
+
+def test_weather_small_talk_cannot_raise_andre_relation() -> None:
+    request = REQUEST.model_copy(update={
+        "target_npc_id": "andre",
+        "target_npc_name": "安德烈",
+        "player_message": "今天天氣不錯",
+    })
+    calls = 0
+
+    def upstream(_: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return completion(json.dumps({
+            "reason": "氣氛友善", "axis": 0, "stance": None,
+            "usurp": 0, "relation": {"andre": 10},
+        }, ensure_ascii=False))
+
+    result = asyncio.run(NarrativeAdapter(
+        GatewaySettings(upstream_max_attempts=1, narrator_upstream_max_attempts=2),
+        transport=httpx.MockTransport(upstream),
+    ).judge(request))
+
+    assert calls == 1
+    assert result.delta.relation == {}
+
+
 def test_narrate_endpoint_returns_judgement() -> None:
     app = create_app(
         GatewaySettings(),
-        transport=httpx.MockTransport(lambda request: completion('{"axis": 2, "stance": "主張打破循環", "usurp": 0, "relation": {}, "reason": "支持打破循環"}')),
+        transport=httpx.MockTransport(answer_confirmation(lambda request: completion('{"axis": -2, "stance": "留戀", "usurp": 0, "relation": {}, "reason": "想留在鳴霖"}'))),
     )
     with TestClient(app) as client:
         response = client.post("/narrate", json=REQUEST.model_dump(mode="json"))
 
     assert response.status_code == 200, response.text
-    assert response.json()["delta"]["axis"] == 2
+    assert response.json()["delta"]["axis"] == -2
 
 
 def test_narrate_endpoint_reports_upstream_failure() -> None:

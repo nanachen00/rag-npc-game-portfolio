@@ -46,9 +46,10 @@ def contains_non_negated_phrase(text: str, phrases: tuple[str, ...]) -> bool:
 
 
 def explicitly_requests_authored_event(choice_id: str, text: str) -> bool:
-    """Recognize explicit Act 3 dialogue intents before asking AI to review them.
+    """Recognize explicit dialogue intents before asking AI to review them.
 
-    Only these authored dialogue actions may be inferred. Scene travel, rune
+    Only these authored dialogue actions may be inferred: the Act 2 border
+    decision with Seth (E2-3) and the Act 3 dialogue events. Scene travel, rune
     removal, the pre-Veta ±20 stances, and endings still require their buttons.
     The AI must independently confirm the matching label before any event runs.
     """
@@ -97,4 +98,47 @@ def explicitly_requests_authored_event(choice_id: str, text: str) -> bool:
         return mentions("裂縫", "屏障") and contains_non_negated_phrase(
             normalized, ("帶我去看", "去看", "一起看", "看看", "瞧瞧")
         )
+    # 階段二邊境抉擇（E2-3）：只在對塞特明確表態時才交給敘事 AI 複查。
+    if choice_id == "border_help_both":
+        # This choice gives both people help and awards items. A promise to
+        # help just one person, or an explicit refusal to help either, is not
+        # enough to propose that authored event.
+        compact = re.sub(r"\s+", "", normalized)
+        if re.search(
+            r"(?:不|沒|没|拒絕|拒绝)(?:會|会|想|願意|愿意)?"
+            r"(?:幫|帮|幫助|帮助|協助|协助|保護|保护|掩護|掩护|帶|带)"
+            r"(?:你們|你们|塞特|希拉)", compact,
+        ):
+            return False
+        plural_help = contains_non_negated_phrase(normalized, (
+            "幫你們", "幫助你們", "幫忙你們", "協助你們", "保護你們", "掩護你們", "帶你們",
+        ))
+        help_seth = contains_non_negated_phrase(normalized, (
+            "幫塞特", "幫助塞特", "協助塞特", "保護塞特", "掩護塞特",
+        ))
+        help_syra = contains_non_negated_phrase(normalized, (
+            "幫希拉", "幫助希拉", "協助希拉", "保護希拉", "掩護希拉",
+        ))
+        joint_names = re.search(
+            r"(?:幫|幫助|協助|保護|掩護|帶)"
+            r"(?:塞特(?:和|與|及|跟|、)希拉|希拉(?:和|與|及|跟|、)塞特)",
+            compact,
+        )
+        named_help = (help_seth and help_syra) or bool(joint_names)
+        return plural_help or named_help
+    if choice_id == "border_report":
+        # Reporting the border encounter is the authored action. A mundane
+        # message to the council, such as weather, cannot resolve E2-3.
+        return (
+            mentions("長老會", "長老", "議會")
+            and mentions("這件事", "此事", "這次", "邊境", "裂隙", "塞特", "希拉", "你們", "你两", "你倆")
+            and contains_non_negated_phrase(
+                normalized, ("通報", "報告", "舉報", "上報", "回報", "告訴", "交給")
+            )
+        )
+    if choice_id == "border_ignore":
+        return contains_non_negated_phrase(normalized, (
+            "不介入", "不插手", "不想管", "不管你們", "不想捲入", "不參與",
+            "不關我的事", "與我無關", "跟我無關", "袖手旁觀",
+        ))
     return False
