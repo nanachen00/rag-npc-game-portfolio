@@ -877,6 +877,71 @@ DEMO_STORY_CHOICES: tuple[DemoStoryChoiceDefinition, ...] = (
         action_mode=ActionMode.MOVEMENT, destination_scene_id="minglin", special_scene_transition=True,
         narrate_response=True,
     ),
+    _choice(
+        "side_burial_trial", "demo_complete", "minglin",
+        "前往流塵谷見證百年審判", "我到流塵谷看看那場關於記憶的審判。",
+        "門梅司文托帶你到審判之處。一位木乃伊被問還有誰記得他；唱名人清楚念出他的名字，你記住了那個聲音。若沒有人作證，他可能碎裂成裂沙者。",
+        "burial_trial", "百年審判",
+        action_mode=ActionMode.MOVEMENT, destination_scene_id="liuchen_valley",
+        special_scene_transition=True, once_group="e2_2_visit",
+    ),
+    _choice(
+        "testify_for_mummy", "burial_trial", "liuchen_valley",
+        "為被審判者作證", "門梅司文托，我記得他，願意為他作證。",
+        "你向審判者作證，說你仍記得他的名字。木乃伊沒有碎裂；門梅司文托把這份見證記在生死之書旁。",
+        "burial_trial_resolved", "被記住的名字",
+        action_mode=ActionMode.DIALOGUE, target_npc_id="menmesvento",
+        witness_npc_ids=("menmesvento",), rule_event_id="E2-2_testify",
+        epilogue_answer_key="e2_2_outcome", epilogue_answer_value="testified",
+    ),
+    _choice(
+        "withhold_trial_testimony", "burial_trial", "liuchen_valley",
+        "不為被審判者作證", "我不願為這位木乃伊作證。",
+        "沒有人回答審判者。木乃伊的身體開始碎裂，裂沙者向你逼近；你現在必須叫出剛聽見的名字，或利用已取得的幫助脫身。",
+        "trial_attack", "裂沙者逼近",
+        action_mode=ActionMode.DIALOGUE, target_npc_id="menmesvento",
+        witness_npc_ids=("menmesvento",),
+        epilogue_answer_key="e2_2_outcome", epilogue_answer_value="shattered",
+    ),
+    _choice(
+        "return_after_trial_testimony", "burial_trial_resolved", "liuchen_valley",
+        "帶著審判結果返回鳴霖", "我帶著這份見證返回鳴霖。",
+        "你離開流塵谷，知道那個名字至少還留在一個人的記憶裡。",
+        "demo_complete", "邊境之後",
+        action_mode=ActionMode.MOVEMENT, destination_scene_id="minglin",
+        special_scene_transition=True,
+    ),
+    _choice(
+        "calm_shattered_mummy_by_name", "trial_attack", "liuchen_valley",
+        "叫出審判中聽見的名字", "我叫出剛才審判中唱出的名字，請他停下。",
+        "那個名字讓裂沙者停住。你趁風沙退開時離開流塵谷，安全返回鳴霖。",
+        "demo_complete", "邊境之後",
+        action_mode=ActionMode.MOVEMENT, destination_scene_id="minglin",
+        special_scene_transition=True,
+    ),
+    _choice(
+        "escape_trial_with_map", "trial_attack", "liuchen_valley",
+        "循裂隙地圖逃離", "我照裂隙地圖上的暗道逃離裂沙者。",
+        "你循圖上的暗道避開裂沙者，穿過風沙回到鳴霖。",
+        "demo_complete", "邊境之後",
+        action_mode=ActionMode.MOVEMENT, destination_scene_id="minglin",
+        special_scene_transition=True, required_any_flags=("fissure_map",),
+    ),
+    _choice(
+        "escape_trial_with_andre", "trial_attack", "liuchen_valley",
+        "請安德烈接應", "安德烈，請幫我避開裂沙者。",
+        "安德烈趕來，將你帶出風沙，安全返回鳴霖。",
+        "demo_complete", "邊境之後",
+        action_mode=ActionMode.MOVEMENT, destination_scene_id="minglin",
+        special_scene_transition=True, min_relations=(("andre", 40),),
+    ),
+    _choice(
+        "fall_to_shattered_mummy", "trial_attack", "liuchen_valley",
+        "留在原地承受攻擊", "我沒有逃離裂沙者的攻擊。",
+        "裂沙者的風沙吞沒了你。你在流塵谷倒下，這一次旅程到此結束。",
+        "game_over_shattered_mummy", "旅程結束：裂沙者",
+        game_over=True,
+    ),
 )
 
 
@@ -1068,7 +1133,9 @@ def _choice_conditions_met(choice: DemoStoryChoiceDefinition, state: GameState, 
 
 
 # 階段二選做支線的入口；每處只能去一次，只在解決邊境廢墟之後出現
-SIDE_EVENT_ENTRY_IDS = frozenset(("side_spring_anomaly", "side_fire_reactor", "side_dust_fissure"))
+SIDE_EVENT_ENTRY_IDS = frozenset((
+    "side_spring_anomaly", "side_fire_reactor", "side_dust_fissure", "side_burial_trial",
+))
 
 # 警告事件 W（規格 v3）：篡奪值第一次達 75 後強制發生，不屬於任何固定節點
 WARNING_RULE_IDS = frozenset(("W", "W_expose_elders"))
@@ -1203,7 +1270,7 @@ def available_demo_story_choices(state: GameState) -> tuple[DemoStoryChoiceDefin
         )
     # This hub can hold several independent Act 3 events at once. Truncating
     # here makes later events unreachable when their conditions overlap.
-    if state.story_progress.node_id == "veta_route_ready":
+    if state.story_progress.node_id in {"veta_route_ready", "demo_complete"}:
         return available
     return available[:4]
 

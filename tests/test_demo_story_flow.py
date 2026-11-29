@@ -384,6 +384,18 @@ def test_every_authored_story_edge_is_playable_end_to_end(tmp_path) -> None:
             *_TO_BORDER_RESOLUTION, "border_ignore", "return_after_border_choice",
             "side_spring_anomaly", "pump_ignore", "rune_refuse_spring",
         ),
+        "trial-testify": (
+            *_TO_BORDER_RESOLUTION, "border_help_both", "return_after_border_choice",
+            "side_burial_trial", "testify_for_mummy", "return_after_trial_testimony",
+        ),
+        "trial-name-escape": (
+            *_TO_BORDER_RESOLUTION, "border_help_both", "return_after_border_choice",
+            "side_burial_trial", "withhold_trial_testimony", "calm_shattered_mummy_by_name",
+        ),
+        "trial-map-escape": (
+            *_TO_BORDER_RESOLUTION, "border_help_both", "return_after_border_choice",
+            "side_burial_trial", "withhold_trial_testimony", "escape_trial_with_map",
+        ),
         # 階段三：真相 C 後拒絕艾倫、拆除符印，再走到結局
         "reject-alan-and-remove-runes": (
             *_TO_BORDER_RESOLUTION, "border_help_both", "return_after_border_choice",
@@ -409,6 +421,8 @@ def test_every_authored_story_edge_is_playable_end_to_end(tmp_path) -> None:
             "refuse_elder_proposal", "escape_elder_with_map", "escape_elder_with_andre",
             "escape_elder_with_vidalia", "fall_to_ashen_roots",
         }
+        # 兩個危險事件的放棄逃生選項由各自的死亡狀態測試驗證。
+        and choice.choice_id != "fall_to_shattered_mummy"
         # 新夢要靠對話累積的關係值；塵歸另有固定立場路線。
         and choice.choice_id != "choose_new_dream"
     }

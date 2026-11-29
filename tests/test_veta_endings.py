@@ -10,6 +10,7 @@ from uuid import uuid4
 import pytest
 
 from backend.content.demo_story import available_demo_story_choices
+from backend.content.ending_epilogue import ending_epilogue_text
 from backend.database import create_async_session_factory, create_database_engine, create_schema
 from backend.database.repository import SqlAlchemyGameRepository
 from backend.generation.rule_based_planner import RuleBasedStoryPlanner
@@ -72,6 +73,20 @@ def final_choices(state: GameState) -> set[str]:
         for choice in available_demo_story_choices(state)
         if choice.choice_id.startswith("choose_")
     }
+
+
+def test_burial_trial_outcome_changes_ending_tail_without_changing_scores() -> None:
+    state = veta_state(relations={"menmesvento": 40}, axis=0)
+    state.game_status = "completed"
+    state.final_ending = "長眠"
+    state.flags["epilogue_flags"] = {"e2_2_outcome": "testified"}
+    saved = ending_epilogue_text(state)
+    state.flags["epilogue_flags"]["e2_2_outcome"] = "shattered"
+    shattered = ending_epilogue_text(state)
+    assert "沒有碎裂" in saved
+    assert "碎裂成裂沙者" in shattered
+    assert state.axis == 0
+    assert state.usurp == 0
 
 
 @pytest.mark.asyncio

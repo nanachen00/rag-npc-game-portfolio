@@ -181,8 +181,8 @@ class GameOrchestrator:
             raise StoryChoiceUnavailableError("This game has already reached a terminal state")
 
         self._validate_opening_sequence(action, state)
-        if state.story_progress.node_id == "elder_pursuit" and not action.story_choice_id:
-            raise StoryChoiceUnavailableError("Choose an available escape action while the ashen roots close in")
+        if state.story_progress.node_id in {"elder_pursuit", "trial_attack"} and not action.story_choice_id:
+            raise StoryChoiceUnavailableError("Choose an available escape action while danger closes in")
 
         if action.target_npc_id in NPC_SCENES and not npc_available_in_state(action.target_npc_id, state):
             raise NpcUnavailableError(

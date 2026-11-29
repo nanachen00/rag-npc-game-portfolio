@@ -49,7 +49,8 @@ def explicitly_requests_authored_event(choice_id: str, text: str) -> bool:
     """Recognize explicit dialogue intents before asking AI to review them.
 
     Only these authored dialogue actions may be inferred: the Act 2 border
-    decision with Seth (E2-3) and the Act 3 dialogue events. Scene travel, rune
+    decision with Seth (E2-3), the burial-trial testimony (E2-2), and the Act 3
+    dialogue events. Scene travel, rune
     removal, the pre-Veta ±20 stances, and endings still require their buttons.
     The AI must independently confirm the matching label before any event runs.
     """
@@ -97,6 +98,16 @@ def explicitly_requests_authored_event(choice_id: str, text: str) -> bool:
     if choice_id == "andre_shows_breach":
         return mentions("裂縫", "屏障") and contains_non_negated_phrase(
             normalized, ("帶我去看", "去看", "一起看", "看看", "瞧瞧")
+        )
+    if choice_id == "testify_for_mummy":
+        return contains_non_negated_phrase(
+            normalized, ("為他作證", "替他作證")
+        )
+    if choice_id == "withhold_trial_testimony":
+        return mentions(
+            "不願為他作證", "不愿为他作证", "不會為他作證", "不会为他作证",
+            "拒絕為他作證", "拒绝为他作证", "不記得他的名字", "不记得他的名字",
+            "不願為這位木乃伊作證", "不愿为这位木乃伊作证", "我不願作證", "我不愿作证",
         )
     if choice_id == "accept_elder_proposal":
         return mentions("達索", "长老会", "長老會") and mentions("維塔", "维塔") and contains_non_negated_phrase(

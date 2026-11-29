@@ -20,6 +20,10 @@ _MEMORY_EPILOGUES = {
     _PAIN_REMEMBER: "人族與木乃伊保留受苦者的名字與證言，把銘記當成一種慈悲。",
     _PAIN_RELEASE: "人族與木乃伊容許人放下痛苦，仍保存歷史，不讓別人替當事者抹去過去。",
 }
+_TRIAL_EPILOGUES = {
+    "testified": "流塵谷那位受審者的名字仍有人記得；他沒有碎裂成裂沙者。",
+    "shattered": "流塵谷的審判沒有人作證；那位受審者碎裂成裂沙者。",
+}
 
 
 def ending_epilogue_text(state: GameState) -> str | None:
@@ -33,6 +37,7 @@ def ending_epilogue_text(state: GameState) -> str | None:
     fragments = [
         _LIFE_EPILOGUES.get(answers.get("answer_q1")),
         _MEMORY_EPILOGUES.get(answers.get("answer_q2")),
+        _TRIAL_EPILOGUES.get(answers.get("e2_2_outcome")),
     ]
     visible = [fragment for fragment in fragments if fragment]
     return " ".join(visible) if visible else None

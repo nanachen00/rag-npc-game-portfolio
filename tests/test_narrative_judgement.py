@@ -130,6 +130,12 @@ def talk(message: str, npc_id: str = "vidalia", version: int = 1) -> PlayerActio
     ("accept_elder_proposal", "達索，今天天氣不錯。", False),
     ("refuse_elder_proposal", "達索，我不會替長老會奪取維塔的力量。", True),
     ("refuse_elder_proposal", "達索，我不會阻止你奪取維塔的力量。", False),
+    ("testify_for_mummy", "門梅司文托，我記得他的名字，願意為他作證。", True),
+    ("testify_for_mummy", "門梅司文托，我記得他，願意為他作證。", True),
+    ("testify_for_mummy", "門梅司文托，我不願為他作證。", False),
+    ("withhold_trial_testimony", "門梅司文托，我不願為他作證。", True),
+    ("withhold_trial_testimony", "我不願為這位木乃伊作證。", True),
+    ("withhold_trial_testimony", "門梅司文托，我會為他作證。", False),
 ])
 def test_only_explicit_authorized_dialogue_events_are_candidates(choice_id, message, expected) -> None:
     assert explicitly_requests_authored_event(choice_id, message) is expected

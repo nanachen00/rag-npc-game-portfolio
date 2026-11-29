@@ -77,8 +77,8 @@ def test_placing_all_three_runes_and_stopping_the_pump(tmp_path) -> None:
         assert state.flags["placed_runes"] == ["minglin_life_spring", "lieyi_plains", "liuchen_valley"]
         assert state.current_scene_id == "minglin"
         assert state.story_progress.node_id == "demo_complete"
-        # 三處都去過之後只剩進圖書館的入口
-        assert _choice_ids(client, "side-place") == ["enter_memory_library_with_map"]
+        # 三處符印都去過後仍可參加百年審判
+        assert _choice_ids(client, "side-place") == ["enter_memory_library_with_map", "side_burial_trial"]
 
 
 def test_assisting_the_pump_marks_elder_cooperation_and_refusals_cost_nothing(tmp_path) -> None:
@@ -94,6 +94,67 @@ def test_assisting_the_pump_marks_elder_cooperation_and_refusals_cost_nothing(tm
         assert state.flags["elder_cooperation"] is True
         assert state.flags["placed_runes"] == []
         assert "side_spring_anomaly" not in _choice_ids(client, "side-assist")
+
+
+def test_trial_testimony_awards_existing_relation_and_returns_to_hub(tmp_path) -> None:
+    app = create_app(f"sqlite+aiosqlite:///{tmp_path / 'trial-testimony.db'}")
+    with TestClient(app) as client:
+        _walk(client, "trial-testimony", (
+            *TO_BORDER, "border_help_both", "return_after_border_choice",
+            "side_burial_trial", "testify_for_mummy", "return_after_trial_testimony",
+        ))
+        state = _internal_state(client, app, "trial-testimony")
+        assert state.npc_states["menmesvento"].relation == 40
+        assert state.flags["e2_2_testified"] is True
+        assert state.flags["epilogue_flags"]["e2_2_outcome"] == "testified"
+        assert state.game_status == "active"
+        assert state.story_progress.node_id == "demo_complete"
+        assert "side_burial_trial" not in _choice_ids(client, "trial-testimony")
+
+
+def test_trial_refusal_warns_before_death_and_name_can_rescue(tmp_path) -> None:
+    app = create_app(f"sqlite+aiosqlite:///{tmp_path / 'trial-danger.db'}")
+    with TestClient(app) as client:
+        state = _walk(client, "trial-danger", (
+            *TO_BORDER, "border_ignore", "return_after_border_choice",
+            "side_burial_trial", "withhold_trial_testimony",
+        ))
+        assert state["story_progress"]["node_id"] == "trial_attack"
+        assert _internal_state(client, app, "trial-danger").flags["epilogue_flags"]["e2_2_outcome"] == "shattered"
+        assert _choice_ids(client, "trial-danger") == [
+            "calm_shattered_mummy_by_name", "fall_to_shattered_mummy"
+        ]
+        escaped = _submit_choice(
+            client, "trial-danger", state["state_version"], "calm_shattered_mummy_by_name"
+        )["state"]
+        assert escaped["game_status"] == "active"
+        assert escaped["story_progress"]["node_id"] == "demo_complete"
+
+
+def test_trial_death_ends_game_without_transformation(tmp_path) -> None:
+    app = create_app(f"sqlite+aiosqlite:///{tmp_path / 'trial-death.db'}")
+    with TestClient(app) as client:
+        state = _walk(client, "trial-death", (
+            *TO_BORDER, "border_ignore", "return_after_border_choice",
+            "side_burial_trial", "withhold_trial_testimony",
+        ))
+        ended = _submit_choice(client, "trial-death", state["state_version"], "fall_to_shattered_mummy")["state"]
+        private = _internal_state(client, app, "trial-death")
+        assert ended["game_status"] == "game_over"
+        assert private.flags["is_transformed"] is False
+        assert _choice_ids(client, "trial-death") == []
+
+
+def test_trial_andre_escape_requires_relation_40() -> None:
+    state = GameState(session_id="trial-andre", current_scene_id="liuchen_valley")
+    state.story_progress.node_id = "trial_attack"
+    assert "escape_trial_with_andre" not in {
+        choice.choice_id for choice in available_demo_story_choices(state)
+    }
+    state.npc_states["andre"].relation = 40
+    assert "escape_trial_with_andre" in {
+        choice.choice_id for choice in available_demo_story_choices(state)
+    }
 
 
 def _warning_state(**overrides) -> GameState:
