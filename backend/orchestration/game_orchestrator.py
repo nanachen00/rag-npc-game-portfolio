@@ -8,6 +8,7 @@ from uuid import UUID
 
 from backend.content.characters import NPC_SCENES, npc_is_present
 from backend.content.demo_story import DemoStoryChoiceDefinition, available_demo_story_choices, find_available_demo_story_choice
+from backend.content.ending_epilogue import ending_epilogue_text
 from backend.orchestration.world_commands import build_world_command_proposal
 from backend.orchestration.input_classification import contains_non_negated_phrase, explicitly_requests_authored_event
 from backend.database.repository import (
@@ -275,6 +276,13 @@ class GameOrchestrator:
                 speaker_type=SpeakerType.NARRATOR,
                 speaker_name="旁白",
                 text="三回合倒數結束。技術神權評議會奪走維塔的力量；世界的控制權落入外界組織手中。",
+            ))
+        epilogue = ending_epilogue_text(updated_state)
+        if epilogue:
+            story.dialogue.append(DialogueLine(
+                speaker_type=SpeakerType.NARRATOR,
+                speaker_name="旁白",
+                text=epilogue,
             ))
         response = GameTurnResponse(
             session_id=action.session_id,

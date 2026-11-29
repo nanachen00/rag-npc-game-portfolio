@@ -90,6 +90,52 @@ async def test_first_two_questions_only_record_epilogue_flags(tmp_path, q2_choic
 
 
 @pytest.mark.asyncio
+async def test_both_veta_answers_change_epilogue_without_changing_ending_scores(tmp_path) -> None:
+    engine = create_database_engine(f"sqlite+aiosqlite:///{tmp_path / 'epilogue.db'}")
+    await create_schema(engine)
+    repository = SqlAlchemyGameRepository(create_async_session_factory(engine))
+    orchestrator = GameOrchestrator(repository, story_planner=RuleBasedStoryPlanner(None))
+    tails = set()
+    base_endings = set()
+    try:
+        for index, (q1, q2) in enumerate((
+            ("veta_q1_each_life", "veta_q2_remember"),
+            ("veta_q1_each_life", "veta_q2_release"),
+            ("veta_q1_recurring_life", "veta_q2_remember"),
+            ("veta_q1_recurring_life", "veta_q2_release"),
+        )):
+            state = veta_state(relations={"menmesvento": 40})
+            state.session_id = f"epilogue-{index}"
+            state.current_scene_id = "veta_source"
+            state.story_progress.node_id = "veta_question_one"
+            await repository.create_or_get_session(state)
+            final_response = None
+            for choice_id in (q1, q2, "choose_long_sleep"):
+                current = await repository.get_state(state.session_id)
+                choice = next(c for c in await orchestrator.get_player_choices(state.session_id) if c.choice_id == choice_id)
+                final_response = await orchestrator.process_turn(PlayerAction(
+                    session_id=state.session_id,
+                    action_id=uuid4(),
+                    message=choice.message,
+                    action_mode=choice.action_mode,
+                    target_npc_id=choice.target_npc_id,
+                    destination_scene_id=choice.destination_scene_id,
+                    story_choice_id=choice.choice_id,
+                    expected_state_version=current.state_version,
+                ))
+            stored = await repository.get_state(state.session_id)
+            assert stored.axis == 0
+            assert stored.usurp == 0
+            assert stored.final_ending == "長眠"
+            base_endings.add(final_response.story.dialogue[0].text)
+            tails.add(final_response.story.dialogue[-1].text)
+        assert len(base_endings) == 1
+        assert len(tails) == 4
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
 async def test_free_speech_at_veta_cannot_change_ending_scores(tmp_path) -> None:
     class CountingJudge:
         calls = 0
