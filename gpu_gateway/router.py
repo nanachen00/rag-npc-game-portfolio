@@ -999,6 +999,12 @@ _UNVERIFIED_SCROLL_CLAIM_PATTERNS = (
     ),
     re.compile(r"(?:觸碰|碰觸).{0,18}(?:瘋狂|發瘋)"),
 )
+# A live Vidalia reply asserted this cosmology although no authored source does.
+# Keep it out of display until the author supplies an approved source.
+_UNVERIFIED_VIDALIA_LORE_PATTERNS = (
+    re.compile(r"天界"),
+    re.compile(r"(?:濯洗|洗淨|淨化).{0,8}(?:靈魂|怨念)"),
+)
 _FOOD_TOPIC = re.compile(r"(?:早餐|午餐|晚餐|吃什麼|吃什么|吃飯|吃饭|食物|餓|饿)")
 _GREETING_TOPIC = re.compile(r"(?:^|[，,。!！?？\s])(?:嗨|你好|哈囉|哈啰|早安|午安|晚安)")
 _RUDE_OR_FRUSTRATED_TOPIC = re.compile(
@@ -1393,6 +1399,23 @@ def _menmesvento_record_boundary_output() -> ModelStoryOutput:
     )
 
 
+def _vidalia_unverified_lore_output(request: ModelTurnRequest) -> ModelStoryOutput:
+    if re.search(r"(?:旅|回憶|回忆|見聞|见闻)", _message(request)):
+        text = (
+            "你願意聽，我很感激。若要談旅途，我會從親眼記得的景象"
+            "慢慢說起，不替它添上沒有見證的傳說。"
+        )
+    else:
+        text = "這個說法目前沒有可核實的見證；我們先從親眼所見的線索談起。"
+    return ModelStoryOutput.model_validate(
+        {
+            "intent_summary": "保留未經確認的傳說，回應玩家實際話題。",
+            "npc_dialogue": [{"text": text, "emotion": "attentive"}],
+            "event_proposals": [],
+        }
+    )
+
+
 def _natural_conversation_fallback(request: ModelTurnRequest) -> ModelStoryOutput:
     """Replace leaked training labels with one displayable in-world reply."""
 
@@ -1577,6 +1600,11 @@ def sanitize_model_output(
         and any(pattern.search(dialogue) for pattern in _UNVERIFIED_SCROLL_CLAIM_PATTERNS)
     ):
         return _menmesvento_record_boundary_output()
+    if (
+        request.target_context.npc_id == "vidalia"
+        and any(pattern.search(dialogue) for pattern in _UNVERIFIED_VIDALIA_LORE_PATTERNS)
+    ):
+        return _vidalia_unverified_lore_output(request)
     if any(pattern.search(dialogue) for pattern in _META_DIALOGUE_PATTERNS):
         return _natural_conversation_fallback(request)
     if any(pattern.search(dialogue) for pattern in _HOSTILE_DIALOGUE_PATTERNS):

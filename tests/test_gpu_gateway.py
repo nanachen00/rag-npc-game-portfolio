@@ -375,6 +375,64 @@ def test_semantic_review_preserves_safe_character_dialogue() -> None:
     assert calls == 2
 
 
+def test_vidalia_review_cannot_publish_unverified_cosmology() -> None:
+    invented_line = (
+        "當年我和同伴探索時，每滴雨水都是天界遺落的珍寶，"
+        "我們用它濯洗靈魂。"
+    )
+    calls = 0
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return completion(invented_line)
+        return semantic_review_completion(
+            invented_line, decision="accept", issue="none"
+        )
+
+    request = make_request("vidalia")
+    request["action_message"] = "我想聽妳最喜歡的一段旅程。"
+    app = create_app(
+        replace(settings(), semantic_review_enabled=True),
+        transport=httpx.MockTransport(handler),
+    )
+    with TestClient(app) as client:
+        response = client.post("/generate", json=request)
+
+    assert response.status_code == 200
+    dialogue = response.json()["npc_dialogue"][0]["text"]
+    assert "親眼記得的景象" in dialogue
+    assert "天界" not in dialogue
+    assert "濯洗靈魂" not in dialogue
+    assert calls == 2
+
+
+def test_vidalia_review_keeps_grounded_rain_memory() -> None:
+    line = "鳴霖的雨霧總讓我想起這片林地。你願意聽，我就慢慢說。"
+    calls = 0
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return completion(line)
+        return semantic_review_completion(line, decision="accept", issue="none")
+
+    request = make_request("vidalia")
+    request["action_message"] = "妳願意說一段鳴霖的回憶嗎？"
+    app = create_app(
+        replace(settings(), semantic_review_enabled=True),
+        transport=httpx.MockTransport(handler),
+    )
+    with TestClient(app) as client:
+        response = client.post("/generate", json=request)
+
+    assert response.status_code == 200
+    assert response.json()["npc_dialogue"][0]["text"] == line
+    assert calls == 2
+
+
 def test_semantic_review_rewrites_an_evasive_related_non_answer() -> None:
     calls = 0
 
