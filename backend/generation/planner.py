@@ -7,6 +7,7 @@ from typing import Any, Protocol
 from pydantic import ValidationError
 
 from backend.content.context_repository import CharacterDefinitionNotFoundError
+from backend.content.items import vidalia_page_dialogue_reference
 from backend.generation.gateway import (
     GenerationBudget,
     ModelGateway,
@@ -20,7 +21,7 @@ from backend.generation.gateway import (
 )
 from backend.orchestration.player_choices import build_player_choices
 from backend.rules.state_rules import npc_behavior_mode, npc_trust_tier
-from backend.schemas.content import NPCGenerationContext
+from backend.schemas.content import KnowledgeItem, NPCGenerationContext
 from backend.schemas.game_state import GameState
 from backend.schemas.parsed_action import ParsedAction
 from backend.schemas.player_action import ActionMode, PlayerAction
@@ -113,6 +114,30 @@ class GatewayStoryPlanner:
             )
         except CharacterDefinitionNotFoundError as exc:
             raise StoryGenerationUnavailableError("character_context_missing", 0) from exc
+
+        if npc_id == "vidalia":
+            page_reference = vidalia_page_dialogue_reference(state)
+            if page_reference:
+                target_context = target_context.model_copy(
+                    update={
+                        "knowledge": [
+                            *target_context.knowledge,
+                            KnowledgeItem(
+                                knowledge_id="held_item.vidalia_observation_page",
+                                subject_key="vidalia_observation_page",
+                                content=page_reference,
+                                epistemic_status="confirmed",
+                                source_kind="player_visible_item",
+                                source_id="vidalia_observation_page",
+                                acquired_turn=state.turn_count,
+                                provenance={
+                                    "visibility": "player_owned_item",
+                                    "reference_kind": "handwritten_page_text",
+                                },
+                            ),
+                        ]
+                    }
+                )
 
         allowed_operations = (
             [OperationType.CHANGE_SCENE]

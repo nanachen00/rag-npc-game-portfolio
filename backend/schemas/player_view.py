@@ -218,7 +218,7 @@ def project_player_view(state: GameState) -> PlayerViewState:
     # projector itself consumes GameState, while this module defines the
     # player-facing projection that contains it.
     from backend.content.alan_hud import build_alan_hud
-    from backend.content.items import ITEMS, vidalia_page_text
+    from backend.content.items import ITEMS, remembrance_slab_text, vidalia_page_text
     from backend.content.story_findings import public_findings
     from backend.content.world_scenes import build_world_scene
 
@@ -281,6 +281,8 @@ def project_player_view(state: GameState) -> PlayerViewState:
                     description=(
                         vidalia_page_text(state)
                         if item_id == "vidalia_observation_page"
+                        else remembrance_slab_text(state)
+                        if item_id == "remembrance_slab"
                         else ITEMS[item_id].description if item_id in ITEMS else ""
                     ),
                     image_url=ITEMS[item_id].image_url if item_id in ITEMS else None,

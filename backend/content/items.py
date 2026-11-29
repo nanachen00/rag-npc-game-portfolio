@@ -94,3 +94,28 @@ def vidalia_page_text(state: "GameState") -> str:
         "字跡工整而疏離，記著林間光影與一位未記載的訪客。"
         "她似乎只是好奇：這道陌生氣息為何停在鳴霖，又會往哪裡去？"
     )
+
+
+def vidalia_page_dialogue_reference(state: "GameState") -> str | None:
+    """Return the player's current handout text for Vidalia's authorized context."""
+
+    if "vidalia_observation_page" not in state.player.inventory:
+        return None
+    return (
+        "玩家持有維達利亞的觀察手札殘頁。以下是玩家目前可讀到的頁面文字與筆跡氛圍；"
+        "可在玩家提及手札或話題自然相關時呼應，不要主動逐字背誦。"
+        "這段文字只提供手札內容與情緒意象，不證明其他事件、秘密或新設定，"
+        "也不能改變遊戲旗標、關係值、主軸或結局。手札目前呈現："
+        f"「{vidalia_page_text(state)}」"
+    )
+
+
+def remembrance_slab_text(state: "GameState") -> str:
+    """Describe the slab accurately before and after the player records a name."""
+
+    if "record_remembrance_slab_name" in state.story_progress.completed_choice_ids:
+        return (
+            "石板中央已刻下百年審判中唱名的姓名，這份見證也已寫入手記；"
+            "姓名與被審判者完整過往的關聯仍待查證。"
+        )
+    return ITEMS["remembrance_slab"].description

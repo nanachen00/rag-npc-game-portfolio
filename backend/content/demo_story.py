@@ -970,6 +970,17 @@ DEMO_STORY_CHOICES: tuple[DemoStoryChoiceDefinition, ...] = (
         epilogue_answer_key="e2_2_outcome", epilogue_answer_value="testified",
     ),
     _choice(
+        "record_remembrance_slab_name", "burial_trial_resolved", "liuchen_valley",
+        "將審判中聽見的名字刻上石板",
+        "我把剛才聽見、並為他作證的名字刻在銘記石板上。",
+        "你將百年審判中唱名的姓名刻在石板中央，並把這份見證寫入手記。石板留下了名字；至於他完整的過往，仍待查證。",
+        "burial_trial_resolved", "被記住的名字",
+        item_use_id="remembrance_slab",
+        required_inventory_ids=("remembrance_slab",),
+        required_completed_choice_ids=("testify_for_mummy",),
+        reveal_clue_ids=("remembrance_slab_recorded_name",),
+    ),
+    _choice(
         "withhold_trial_testimony", "burial_trial", "liuchen_valley",
         "不為被審判者作證", "我不願為這位木乃伊作證。",
         "沒有人回答審判者。木乃伊的身體開始碎裂，裂沙者向你逼近；你現在必須叫出剛聽見的名字，或利用已取得的幫助脫身。",
@@ -1228,7 +1239,9 @@ MEMORY_LIBRARY_ENTRY_IDS = frozenset(
     ("enter_memory_library_with_map", "enter_memory_library_with_elders", "enter_memory_library_alone")
 )
 ITEM_DISCOVERY_CHOICE_IDS = frozenset(("find_vidalia_notes", "find_remembrance_slab"))
-OPTIONAL_ITEM_ACTION_IDS = frozenset(("use_ember_amulet", "use_cloth_fragment_archive"))
+OPTIONAL_ITEM_ACTION_IDS = frozenset((
+    "use_ember_amulet", "use_cloth_fragment_archive", "record_remembrance_slab_name",
+))
 ITEM_SUPPORT_CHOICE_IDS = ITEM_DISCOVERY_CHOICE_IDS | OPTIONAL_ITEM_ACTION_IDS
 AUTHORED_RULE_IDS = frozenset(
     choice.rule_event_id for choice in DEMO_STORY_CHOICES if choice.rule_event_id
