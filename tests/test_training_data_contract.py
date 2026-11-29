@@ -153,7 +153,7 @@ def test_all_author_datasets_export_and_validate_without_rewriting_sources(
     expected_rows = 0
     expected_targets = 0
     quarantine = load_quarantine()
-    assert sum(map(len, quarantine.values())) == 5
+    assert sum(map(len, quarantine.values())) == 7
     for npc_id, filename in DATASET_FILENAMES.items():
         source = DATA_DIR / filename
         source_text = source.read_text(encoding="utf-8")
@@ -184,7 +184,7 @@ def test_all_author_datasets_export_and_validate_without_rewriting_sources(
     assert set(path.name for path in tmp_path.glob("*.jsonl")) == set(
         DATASET_FILENAMES.values()
     )
-    assert (expected_rows, expected_targets) == (3432, 3469)
+    assert (expected_rows, expected_targets) == (3430, 3467)
 
 
 def test_quarantine_refuses_changed_source_before_export(tmp_path: Path, monkeypatch) -> None:

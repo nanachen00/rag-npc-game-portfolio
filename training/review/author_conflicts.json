@@ -35,6 +35,20 @@
       "sha256": "2b0ba9cc8de6877714392ea8e23c9aefeab82ca7489140fce646603d07adfb52",
       "rule": "C07",
       "reason": "醒來後世界與居民消失"
+    },
+    {
+      "dataset": "menmesvento_data.jsonl",
+      "line": 283,
+      "sha256": "9a7691afe12ae3402b0cbbfc61e08dc430c8f1768b8c41bdf6f889c021026644",
+      "rule": "C07",
+      "reason": "把打破結界說成世界消散"
+    },
+    {
+      "dataset": "vidalia_train.jsonl",
+      "line": 59,
+      "sha256": "6d17ef8605fc03821ebc6715146e914e76e5e6552862efb8018f11924899cc46",
+      "rule": "C07",
+      "reason": "把維塔醒來說成世界瞬間消失"
     }
   ]
 }
