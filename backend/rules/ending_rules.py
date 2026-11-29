@@ -3,7 +3,7 @@ from backend.schemas.game_state import GameState, StoryPhase
 
 
 class EndingRules:
-    """草案 v3 結局條件與可達性判定規則"""
+    """五結局現行門檻；2026-11-29 使用者確認採用組員分數。"""
 
     @staticmethod
     def evaluate_available_endings(game_state: GameState) -> List[str]:
