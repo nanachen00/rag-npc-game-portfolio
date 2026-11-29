@@ -9,7 +9,7 @@ from dataclasses import dataclass
 
 from backend.content.characters import CHARACTER_PROFILES, npc_is_present
 from backend.content.npc_dialogue import NPC_DIALOGUE_CHOICES
-from backend.schemas.game_state import GameState
+from backend.schemas.game_state import GameState, StoryPhase
 from backend.schemas.player_action import ActionMode
 from backend.schemas.player_choice import PlayerChoice
 from backend.rules.ending_rules import EndingRules
@@ -45,6 +45,7 @@ class DemoStoryChoiceDefinition:
     axis_min: int | None = None
     axis_max: int | None = None
     usurp_max: int | None = None
+    warning_cooldown_max: int | None = None
     required_any_flags: tuple[str, ...] = ()  # 任一旗標為真即可
     requires_placed_runes: bool = False
     once_group: str | None = None  # 同群組任一選項做過後，整組不再出現
@@ -705,12 +706,18 @@ DEMO_STORY_CHOICES: tuple[DemoStoryChoiceDefinition, ...] = (
         usurp_max=74, once_group="veta_usurp_attempt",
     ),
     _choice(
+        "wait_out_usurp_warning", "veta_usurp_warning", "veta_source",
+        "觀察警告並等待", "我暫停奪權，觀察泉水與外界連線的變化。",
+        "維塔讓你看見泉水倒流與樹木金屬化。你仍有時間切斷連線，或在警告後承擔最後的選擇。",
+        "veta_usurp_warning", "篡夢警告", speaker_npc_id="veta",
+    ),
+    _choice(
         "confirm_usurp_after_warning", "veta_usurp_warning", "veta_source",
         "警告後仍讓評議會奪權", "我理解警告，仍選擇讓技術神權評議會奪取維塔的力量。",
         "你仍未切斷外界連線。技術神權評議會的篡奪倒數啟動，其他世界去向隨控制權關閉。",
         "veta_final_choice", "維塔三問：世界的去向",
         speaker_npc_id="veta",
-        rule_event_id="VETA_USURP_CONFIRM",
+        rule_event_id="VETA_USURP_CONFIRM", warning_cooldown_max=0,
     ),
     _choice(
         "cancel_usurp_after_warning", "veta_usurp_warning", "veta_source",
@@ -718,6 +725,12 @@ DEMO_STORY_CHOICES: tuple[DemoStoryChoiceDefinition, ...] = (
         "泉底的外界訊號逐漸暗下。維塔等你重新決定這個世界要走向何處。",
         "veta_final_choice", "維塔三問：世界的去向",
         speaker_npc_id="veta",
+    ),
+    _choice(
+        "wait_during_usurp_countdown", "veta_final_choice", "veta_source",
+        "質問艾倫與維塔", "我在世界崩解前質問艾倫與維塔，仍想知道還能做什麼。",
+        "艾倫的連線持續鎖定維塔；她提醒你，塵歸令若在手上，仍能切斷這條入侵通道。",
+        "veta_final_choice", "篡夢倒數", speaker_npc_id="veta",
     ),
     _choice(
         "choose_long_sleep", "veta_final_choice", "veta_source",
@@ -956,6 +969,8 @@ def _choice_conditions_met(choice: DemoStoryChoiceDefinition, state: GameState, 
         return False
     if choice.usurp_max is not None and state.usurp > choice.usurp_max:
         return False
+    if choice.warning_cooldown_max is not None and state.warning_cooldown_turns > choice.warning_cooldown_max:
+        return False
     if choice.required_any_flags and not any(state.flags.get(flag) for flag in choice.required_any_flags):
         return False
     if choice.requires_placed_runes and not state.flags.get("placed_runes"):
@@ -1057,6 +1072,7 @@ def available_demo_story_choices(state: GameState) -> tuple[DemoStoryChoiceDefin
             or (border_resolution and choice.choice_id not in completed)
         )
         and (choice.ending_id is None or choice.ending_id in available_endings)
+        and (choice.choice_id != "wait_during_usurp_countdown" or state.story_phase == StoryPhase.USURP_COUNTDOWN)
         and _choice_conditions_met(choice, state, completed)
         and not (
             state.story_progress.node_id == "minglin_briefed"

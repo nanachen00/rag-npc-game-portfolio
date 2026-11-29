@@ -254,7 +254,8 @@ def test_every_authored_story_edge_is_playable_end_to_end(tmp_path) -> None:
             "inspect_invasion_archive", "inspect_life_death_book", "contact_alan_observer",
             "seek_menmesvento_after_truths", "decline_dust_return_token",
             "return_to_minglin_for_veta", "enter_veta_source", "veta_q1_recurring_life",
-            "veta_q2_release", "veta_begin_usurp", "confirm_usurp_after_warning", "choose_usurp",
+            "veta_q2_release", "veta_begin_usurp", *("wait_out_usurp_warning",) * 5,
+            "confirm_usurp_after_warning", "wait_during_usurp_countdown", "choose_usurp",
         ),
         "dust-return-during-usurp": (
             "travel_to_minglin_rune_grove", "trace_dust_runes", "enter_liuchen_valley",
@@ -265,7 +266,8 @@ def test_every_authored_story_edge_is_playable_end_to_end(tmp_path) -> None:
             "inspect_invasion_archive", "inspect_life_death_book", "contact_alan_observer",
             "seek_menmesvento_after_truths", "accept_dust_return_token",
             "return_to_minglin_for_veta", "enter_veta_source", "veta_q1_recurring_life",
-            "veta_q2_release", "veta_begin_usurp", "confirm_usurp_after_warning", "choose_dust_return",
+            "veta_q2_release", "veta_begin_usurp", *("wait_out_usurp_warning",) * 5,
+            "confirm_usurp_after_warning", "choose_dust_return",
         ),
         "cancel-usurp-at-warning": (
             "travel_to_minglin_rune_grove", "trace_dust_runes", "enter_liuchen_valley",

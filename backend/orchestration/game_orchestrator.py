@@ -33,7 +33,7 @@ from backend.orchestration.demo_story_director import (
     story_choice_action_matches,
 )
 from backend.schemas.api_response import GameTurnResponse, NarrativeAIResponse
-from backend.schemas.game_state import GameState, PlayerState
+from backend.schemas.game_state import GameState, PlayerState, StoryPhase
 from backend.schemas.narrative_ai import NarrativeAIRequest
 from backend.schemas.parsed_action import ActionType, ParsedAction
 from backend.schemas.player_action import ActionMode, PlayerAction
@@ -254,10 +254,26 @@ class GameOrchestrator:
         ):
             resolution.updated_state.npc_states[action.target_npc_id].met = True
         updated_state = self._advance_turn(resolution.updated_state)
-        if state.flags.get("warning_event_done"):
+        if state.flags.get("warning_event_done") or state.story_progress.node_id == "veta_usurp_warning":
             # W 發生之後的回合才開始倒數（W 當回合不算），倒數期間篡奪值最高 89
             StateRules.tick_warning_cooldown(updated_state)
+        usurp_countdown_finished = False
+        if state.story_phase == StoryPhase.USURP_COUNTDOWN and updated_state.story_phase == StoryPhase.USURP_COUNTDOWN:
+            updated_state.usurp_countdown_turns = max(0, updated_state.usurp_countdown_turns - 1)
+            if updated_state.usurp_countdown_turns == 0:
+                updated_state.game_status = "completed"
+                updated_state.final_ending = "篡夢"
+                updated_state.story_phase = StoryPhase.ACT4_ENDING
+                updated_state.story_progress.node_id = "ending_usurp"
+                updated_state.story_progress.chapter_title = "結局：篡夢"
+                usurp_countdown_finished = True
         story = self._render_resolved_story(proposal, resolution)
+        if usurp_countdown_finished:
+            story.dialogue.append(DialogueLine(
+                speaker_type=SpeakerType.NARRATOR,
+                speaker_name="旁白",
+                text="三回合倒數結束。技術神權評議會奪走維塔的力量；世界的控制權落入外界組織手中。",
+            ))
         response = GameTurnResponse(
             session_id=action.session_id,
             turn_number=updated_state.turn_count,

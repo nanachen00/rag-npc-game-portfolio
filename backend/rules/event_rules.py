@@ -60,7 +60,7 @@ class EventRules:
         "VETA_Q2_REMEMBER": {"axis": 0, "usurp": 0, "relation": {}, "flags": {}},
         "VETA_Q2_RELEASE": {"axis": 0, "usurp": 0, "relation": {}, "flags": {}},
         "VETA_FINAL_CONTROL": {"axis": 0, "usurp": 90, "relation": {}, "flags": {}},
-        "VETA_USURP_CONFIRM": {"axis": 0, "usurp": 15, "relation": {}, "flags": {}, "clear_warning_cooldown": True},
+        "VETA_USURP_CONFIRM": {"axis": 0, "usurp": 15, "relation": {}, "flags": {}},
     }
 
     @staticmethod

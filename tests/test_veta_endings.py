@@ -190,11 +190,17 @@ async def test_offline_fixed_choices_can_reach_dust_return_during_usurp_countdow
 
     at_choice = await _play(
         tmp_path, state, "enter_veta_source", "veta_q1_recurring_life",
-        "veta_q2_release", "veta_begin_usurp", "confirm_usurp_after_warning",
+        "veta_q2_release", "veta_begin_usurp",
+        *("wait_out_usurp_warning",) * 5, "confirm_usurp_after_warning",
     )
 
     assert at_choice.usurp >= 90
     assert "choose_dust_return" in final_choices(at_choice)
+    at_choice = await _play(
+        tmp_path, at_choice,
+        "wait_during_usurp_countdown", "wait_during_usurp_countdown",
+    )
+    assert at_choice.usurp_countdown_turns == 1
     stored = await _play(tmp_path, at_choice, "choose_dust_return")
     assert stored.final_ending == "塵歸"
 
@@ -227,6 +233,44 @@ async def test_final_usurp_attempt_is_hidden_after_prior_warning(tmp_path) -> No
 
     assert "veta_begin_usurp" not in {choice.choice_id for choice in available_demo_story_choices(at_choice)}
     assert final_choices(at_choice) == {"choose_long_sleep", "choose_wake"}
+
+
+@pytest.mark.asyncio
+async def test_veta_warning_requires_five_turns_before_countdown(tmp_path) -> None:
+    state = veta_state()
+    warned = await _play(tmp_path, state, *_TO_FINAL_CHOICE, "veta_begin_usurp")
+    assert warned.warning_cooldown_turns == 5
+    assert "confirm_usurp_after_warning" not in {
+        choice.choice_id for choice in available_demo_story_choices(warned)
+    }
+
+    cooled = await _play(tmp_path, warned, *("wait_out_usurp_warning",) * 5)
+    assert cooled.warning_cooldown_turns == 0
+    assert "confirm_usurp_after_warning" in {
+        choice.choice_id for choice in available_demo_story_choices(cooled)
+    }
+    countdown = await _play(tmp_path, cooled, "confirm_usurp_after_warning")
+    assert countdown.story_phase == StoryPhase.USURP_COUNTDOWN
+    assert countdown.usurp_countdown_turns == 3
+
+
+@pytest.mark.asyncio
+async def test_usurp_countdown_finishes_after_three_turns(tmp_path) -> None:
+    state = veta_state()
+    countdown = await _play(
+        tmp_path, state, *_TO_FINAL_CHOICE, "veta_begin_usurp",
+        *("wait_out_usurp_warning",) * 5, "confirm_usurp_after_warning",
+    )
+    for remaining in (2, 1):
+        countdown = await _play(tmp_path, countdown, "wait_during_usurp_countdown")
+        assert countdown.game_status == "active"
+        assert countdown.usurp_countdown_turns == remaining
+    ended = await _play(tmp_path, countdown, "wait_during_usurp_countdown")
+    assert ended.usurp_countdown_turns == 0
+    assert ended.game_status == "completed"
+    assert ended.final_ending == "篡夢"
+    assert ended.story_progress.node_id == "ending_usurp"
+    assert available_demo_story_choices(ended) == ()
 
 
 @pytest.mark.asyncio

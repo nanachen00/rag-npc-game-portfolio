@@ -341,8 +341,6 @@ class ProposalResolver:
             rule = EventRules.get_event_effect(choice.rule_event_id)
             if rule is None:
                 raise ProposalRuleViolation("missing_authored_rule", "The authored outcome has no rule definition.")
-            if rule.get("clear_warning_cooldown"):
-                state.warning_cooldown_turns = 0
             StateRules.apply_delta(state, axis_delta=rule.get("axis", 0), usurp_delta=rule.get("usurp", 0), relation_deltas=rule.get("relation", {}), is_event=True)
             state.flags.update(rule.get("flags", {}))
             if choice.rune_site and choice.rule_event_id == "E2-4_place":
