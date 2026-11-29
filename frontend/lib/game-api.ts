@@ -143,6 +143,7 @@ export type PlayerChoice = {
   target_npc_id: string | null;
   action_mode: "dialogue" | "interaction" | "movement";
   destination_scene_id: string | null;
+  item_use_id?: string | null;
 };
 
 export type PlayerMapScene = {

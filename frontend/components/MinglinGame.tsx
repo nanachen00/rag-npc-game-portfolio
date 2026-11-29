@@ -45,6 +45,7 @@ type Props = {
   npcNames: Record<NpcId, string>;
   reaction: NpcReactionEvent | null;
   visibleNpcIds: NpcId[];
+  interactiveNpcIds: NpcId[];
   forwardTriggerEnabled: boolean;
   paused: boolean;
   onNearChange: (targetId: InteractionTarget | null) => void;
@@ -66,7 +67,7 @@ const directions = [
   { texture: "traveler", flipX: true },
 ] as const;
 
-export default function MinglinGame({ backgroundUrl, sceneId, sceneName, tilemapUrl, npcNames, reaction, visibleNpcIds, forwardTriggerEnabled, paused, onNearChange, onInteract, onReachForward, onZoomChange }: Props) {
+export default function MinglinGame({ backgroundUrl, sceneId, sceneName, tilemapUrl, npcNames, reaction, visibleNpcIds, interactiveNpcIds, forwardTriggerEnabled, paused, onNearChange, onInteract, onReachForward, onZoomChange }: Props) {
   const mountRef = useRef<HTMLDivElement>(null);
   const pausedRef = useRef(paused);
   const nearRef = useRef(onNearChange);
@@ -75,6 +76,7 @@ export default function MinglinGame({ backgroundUrl, sceneId, sceneName, tilemap
   const zoomRef = useRef(onZoomChange);
   const namesRef = useRef(npcNames);
   const visibleNpcIdsRef = useRef(visibleNpcIds);
+  const interactiveNpcIdsRef = useRef(interactiveNpcIds);
   const forwardTriggerEnabledRef = useRef(forwardTriggerEnabled);
 
   useEffect(() => { pausedRef.current = paused; }, [paused]);
@@ -92,6 +94,10 @@ export default function MinglinGame({ backgroundUrl, sceneId, sceneName, tilemap
     visibleNpcIdsRef.current = visibleNpcIds;
     window.dispatchEvent(new CustomEvent<NpcId[]>("minglin:visibility", { detail: visibleNpcIds }));
   }, [visibleNpcIds]);
+  useEffect(() => {
+    interactiveNpcIdsRef.current = interactiveNpcIds;
+    window.dispatchEvent(new CustomEvent<NpcId[]>("minglin:interaction", { detail: interactiveNpcIds }));
+  }, [interactiveNpcIds]);
   useEffect(() => {
     forwardTriggerEnabledRef.current = forwardTriggerEnabled;
     window.dispatchEvent(new CustomEvent<boolean>("minglin:forward-trigger", { detail: forwardTriggerEnabled }));
@@ -120,13 +126,17 @@ export default function MinglinGame({ backgroundUrl, sceneId, sceneName, tilemap
         private touchStarts = new Map<number, { x: number; y: number }>();
         private suppressTouchTap = false;
         private visibleNpcIds = new Set<NpcId>(visibleNpcIdsRef.current);
+        private interactiveNpcIds = new Set<NpcId>(interactiveNpcIdsRef.current);
         private forwardTriggerEnabled = forwardTriggerEnabledRef.current;
         private forwardTriggerFired = false;
 
         constructor() { super("minglin"); }
 
         preload() {
-          this.load.tilemapTiledJSON("scene-map", tilemapUrl);
+          const cacheBustTilemapUrl = sceneId === "minglin" && !tilemapUrl.includes("?")
+            ? `${tilemapUrl}?v=2`
+            : tilemapUrl;
+          this.load.tilemapTiledJSON("scene-map", cacheBustTilemapUrl);
           this.load.image("minglin-forest", backgroundUrl);
           this.load.image("traveler", "/game/traveler.png");
           this.load.image("traveler-back", "/game/traveler-back.png");
@@ -318,11 +328,16 @@ export default function MinglinGame({ backgroundUrl, sceneId, sceneName, tilemap
             for (const npcId of NPC_IDS) this.setNpcVisibility(npcId, this.visibleNpcIds.has(npcId));
             this.refreshNearState();
           };
+          const interaction = (event: Event) => {
+            this.interactiveNpcIds = new Set((event as CustomEvent<NpcId[]>).detail);
+            this.refreshNearState();
+          };
           const forwardTrigger = (event: Event) => {
             this.forwardTriggerEnabled = (event as CustomEvent<boolean>).detail;
             if (!this.forwardTriggerEnabled) this.forwardTriggerFired = false;
           };
           window.addEventListener("minglin:visibility", visibility);
+          window.addEventListener("minglin:interaction", interaction);
           window.addEventListener("minglin:forward-trigger", forwardTrigger);
           this.events.once("shutdown", () => {
             this.scale.off("resize", resized);
@@ -341,6 +356,7 @@ export default function MinglinGame({ backgroundUrl, sceneId, sceneName, tilemap
             window.removeEventListener("minglin:approach", approach);
             window.removeEventListener("minglin:npc-reaction", react);
             window.removeEventListener("minglin:visibility", visibility);
+            window.removeEventListener("minglin:interaction", interaction);
             window.removeEventListener("minglin:forward-trigger", forwardTrigger);
           });
           this.refreshNearState();
@@ -485,6 +501,7 @@ export default function MinglinGame({ backgroundUrl, sceneId, sceneName, tilemap
 
         private isNearTarget(targetId: InteractionTarget) {
           if (isNpcId(targetId) && !this.visibleNpcIds.has(targetId)) return false;
+          if (isNpcId(targetId) && !this.interactiveNpcIds.has(targetId)) return false;
           const target = this.targets.get(targetId);
           return !!this.player && !!target &&
             PhaserEngine.Math.Distance.Between(this.player.x, this.player.y, target.x, target.y) < 125;

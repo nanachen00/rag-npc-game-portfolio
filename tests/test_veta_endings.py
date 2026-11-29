@@ -57,6 +57,7 @@ async def _play(tmp_path, state: GameState, *choice_ids: str) -> GameState:
                 target_npc_id=choice.target_npc_id,
                 destination_scene_id=choice.destination_scene_id,
                 story_choice_id=choice.choice_id,
+                item_use_id=choice.item_use_id,
                 expected_state_version=current.state_version,
             ))
         return await repository.get_state(state.session_id)
@@ -136,6 +137,7 @@ async def test_both_veta_answers_change_epilogue_without_changing_ending_scores(
                     target_npc_id=choice.target_npc_id,
                     destination_scene_id=choice.destination_scene_id,
                     story_choice_id=choice.choice_id,
+                    item_use_id=choice.item_use_id,
                     expected_state_version=current.state_version,
                 ))
             stored = await repository.get_state(state.session_id)
@@ -426,6 +428,7 @@ async def test_new_dream_is_reachable_by_bounded_dialogue_relationship_gains(tmp
             target_npc_id=choice.target_npc_id,
             destination_scene_id=choice.destination_scene_id,
             story_choice_id=choice.choice_id,
+            item_use_id=choice.item_use_id,
             expected_state_version=current.state_version,
         ))
 

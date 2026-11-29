@@ -42,7 +42,12 @@ def project_navigation(state: GameState) -> PlayerNavigationView:
 
     choices = build_player_choices(state, [])
     routes = {c.destination_scene_id: c for c in choices if c.destination_scene_id}
-    investigations = [c for c in choices if c.action_mode == "interaction"]
+    from backend.content.demo_story import ITEM_DISCOVERY_CHOICE_IDS
+
+    investigations = [
+        c for c in choices
+        if c.action_mode == "interaction" and c.choice_id not in ITEM_DISCOVERY_CHOICE_IDS
+    ]
     decisions = [
         choice
         for choice in available_demo_story_choices(state)
@@ -115,12 +120,13 @@ class PlayerIdentityView(BaseModel):
     @model_validator(mode="after")
     def describe_inventory(self):
         from backend.content.items import ITEMS
-        self.items = [PlayerItemView(
-            item_id=item_id,
-            name=ITEMS[item_id].name if item_id in ITEMS else item_id,
-            description=ITEMS[item_id].description if item_id in ITEMS else "",
-            image_url=ITEMS[item_id].image_url if item_id in ITEMS else None,
-        ) for item_id in self.inventory]
+        if not self.items:
+            self.items = [PlayerItemView(
+                item_id=item_id,
+                name=ITEMS[item_id].name if item_id in ITEMS else item_id,
+                description=ITEMS[item_id].description if item_id in ITEMS else "",
+                image_url=ITEMS[item_id].image_url if item_id in ITEMS else None,
+            ) for item_id in self.inventory]
         return self
 
 
@@ -212,6 +218,7 @@ def project_player_view(state: GameState) -> PlayerViewState:
     # projector itself consumes GameState, while this module defines the
     # player-facing projection that contains it.
     from backend.content.alan_hud import build_alan_hud
+    from backend.content.items import ITEMS, vidalia_page_text
     from backend.content.story_findings import public_findings
     from backend.content.world_scenes import build_world_scene
 
@@ -267,6 +274,19 @@ def project_player_view(state: GameState) -> PlayerViewState:
             player_id=state.player.player_id,
             name=state.player.name,
             inventory=list(state.player.inventory),
+            items=[
+                PlayerItemView(
+                    item_id=item_id,
+                    name=ITEMS[item_id].name if item_id in ITEMS else item_id,
+                    description=(
+                        vidalia_page_text(state)
+                        if item_id == "vidalia_observation_page"
+                        else ITEMS[item_id].description if item_id in ITEMS else ""
+                    ),
+                    image_url=ITEMS[item_id].image_url if item_id in ITEMS else None,
+                )
+                for item_id in state.player.inventory
+            ],
         ),
         npc_states={
             npc_id: NPCPublicStateView(

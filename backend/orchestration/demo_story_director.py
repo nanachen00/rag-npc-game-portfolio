@@ -59,6 +59,7 @@ def story_choice_action_matches(
         and action.target_npc_id == choice.target_npc_id
         and action.action_mode == choice.action_mode
         and action.destination_scene_id == choice.destination_scene_id
+        and action.item_use_id == choice.item_use_id
     )
 
 

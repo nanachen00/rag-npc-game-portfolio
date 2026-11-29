@@ -60,6 +60,7 @@ type PendingAction = {
   actionMode: PlayerChoice["action_mode"];
   destinationSceneId: string | null;
   storyChoiceId: string | null;
+  itemUseId: string | null;
   expectedStateVersion: number;
 };
 
@@ -264,8 +265,11 @@ export default function Home() {
   const storyNode = gameState?.story_progress.node_id ?? "minglin_arrival";
   const minglinOpeningAndre = scene.scene_id === "minglin" && ["minglin_arrival", "minglin_path_open"].includes(storyNode);
   const visibleNpcIds: NpcId[] = scene.scene_id === "minglin"
-    ? (minglinOpeningAndre ? ["andre"] : storyNode === "veta_route_ready" ? ["vidalia", "andre"] : ["vidalia"])
+    ? ["andre", "vidalia"]
     : [...Object.keys(profiles)] as NpcId[];
+  const interactiveNpcIds: NpcId[] = scene.scene_id === "minglin"
+    ? (minglinOpeningAndre ? ["andre"] : storyNode === "veta_route_ready" ? ["vidalia", "andre"] : ["vidalia"])
+    : visibleNpcIds;
   const forwardChoice = playerChoices.find(choice => choice.choice_id === "walk_to_council");
   const primaryNpc = gameState?.world_scene.npc_id ?? gameState?.world_scene.npc_interactions?.[0]?.npc_id;
   const primaryTarget: InteractionTarget = isNpcId(primaryNpc) ? primaryNpc : "landmark";
@@ -290,6 +294,9 @@ export default function Home() {
   const visibleChoices = activeLandmark || (activeNpcId === "vidalia" && scene.scene_id === "minglin")
     ? uniqueChoices : uniqueChoices.slice(0, 4);
   const reportChoice = playerChoices.find(choice => choice.choice_id === "review_demo_findings");
+  const itemUseChoices = Object.fromEntries(
+    playerChoices.filter(choice => choice.item_use_id).map(choice => [choice.item_use_id as string, choice]),
+  );
 
   useEffect(() => {
     if (!notice) return;
@@ -476,6 +483,10 @@ export default function Home() {
 
   const openDialogue = useCallback((targetId: InteractionTarget) => {
     const landmark = targetId === "landmark";
+    if (targetId === "vidalia" && scene.scene_id === "minglin" && minglinOpeningAndre) {
+      setNotice("請先與安德烈交談，再沿著道路前往圓形廣場。維達利亞正在前方等候。");
+      return;
+    }
     setActiveLandmark(landmark);
     if (!landmark) {
       setActiveNpcId(targetId);
@@ -491,7 +502,7 @@ export default function Home() {
     setWorldMapOpen(false);
     setJournalOpen(false);
     setDialogueOpen(true);
-  }, [messages, profiles]);
+  }, [messages, profiles, scene.scene_id, minglinOpeningAndre]);
 
   function requestChoice(choice: PlayerChoice) {
     setWorldMapOpen(false);
@@ -577,6 +588,7 @@ export default function Home() {
       retryingPending ? pending.actionMode : "dialogue",
       retryingPending ? pending.destinationSceneId : null,
       retryingPending ? pending.storyChoiceId : null,
+      retryingPending ? pending.itemUseId : null,
     );
   }
 
@@ -588,6 +600,7 @@ export default function Home() {
       choice.action_mode,
       choice.destination_scene_id,
       choice.story_choice_id,
+      choice.item_use_id ?? null,
     );
   }
 
@@ -598,6 +611,7 @@ export default function Home() {
     actionMode: PlayerChoice["action_mode"],
     destinationSceneId: string | null,
     storyChoiceId: string | null,
+    itemUseId: string | null = null,
   ) {
     if (!text || !ready || busy) return;
 
@@ -610,9 +624,9 @@ export default function Home() {
     const playerLine: ChatMessage = { id: window.crypto.randomUUID(), speaker:"你", text, kind:"player", npcId:messageNpcId, targetId:messageTarget, sceneId:scene.scene_id };
     setMessages(current => [...current, playerLine]);
     const pending = pendingActionRef.current;
-    const canRetryPending = pending?.text === text && pending.inputType === actionInputType && pending.targetNpcId === targetNpcId && pending.actionMode === actionMode && pending.destinationSceneId === destinationSceneId && pending.storyChoiceId === storyChoiceId && pending.expectedStateVersion === stateVersion;
+    const canRetryPending = pending?.text === text && pending.inputType === actionInputType && pending.targetNpcId === targetNpcId && pending.actionMode === actionMode && pending.destinationSceneId === destinationSceneId && pending.storyChoiceId === storyChoiceId && pending.itemUseId === itemUseId && pending.expectedStateVersion === stateVersion;
     const actionId = canRetryPending ? pending.actionId : window.crypto.randomUUID();
-    pendingActionRef.current = { actionId, text, inputType: actionInputType, targetNpcId, actionMode, destinationSceneId, storyChoiceId, expectedStateVersion: stateVersion };
+    pendingActionRef.current = { actionId, text, inputType: actionInputType, targetNpcId, actionMode, destinationSceneId, storyChoiceId, itemUseId, expectedStateVersion: stateVersion };
 
     try {
       const turn = await requestJson<GameTurnResponse>("/api/game/turn", {
@@ -627,6 +641,7 @@ export default function Home() {
           action_mode: actionMode,
           destination_scene_id: destinationSceneId,
           story_choice_id: storyChoiceId,
+          item_use_id: itemUseId,
           expected_state_version: stateVersion,
         }),
       });
@@ -766,6 +781,7 @@ export default function Home() {
       forwardChoice.action_mode,
       forwardChoice.destination_scene_id,
       forwardChoice.story_choice_id,
+      forwardChoice.item_use_id ?? null,
     );
   }
 
@@ -781,7 +797,7 @@ export default function Home() {
         onError={music.onError}
       />
       <section className="map-stage" aria-label={`斜俯視的${scene.region_name}遊戲地圖`}>
-        {sessionId && <MinglinGame key={`${sessionId}:${scene.scene_id}:${sceneImageUrl}`} backgroundUrl={sceneImageUrl} sceneId={scene.scene_id} tilemapUrl={scene.tilemap_url} sceneName={scene.display_name} npcNames={Object.fromEntries(Object.entries(profiles).map(([id, profile]) => [id, profile.name])) as Record<NpcId, string>} reaction={npcReaction} visibleNpcIds={visibleNpcIds} forwardTriggerEnabled={storyNode === "minglin_path_open"} paused={introOpen || dialogueOpen || helpOpen || worldMapOpen || journalOpen || restartConfirm || busy || initializing || !ready} onNearChange={setNearTarget} onInteract={openDialogue} onReachForward={handleForwardReached} onZoomChange={setMapZoom} />}
+        {sessionId && <MinglinGame key={`${sessionId}:${scene.scene_id}:${sceneImageUrl}:${scene.tilemap_url}`} backgroundUrl={sceneImageUrl} sceneId={scene.scene_id} tilemapUrl={scene.tilemap_url} sceneName={scene.display_name} npcNames={Object.fromEntries(Object.entries(profiles).map(([id, profile]) => [id, profile.name])) as Record<NpcId, string>} reaction={npcReaction} visibleNpcIds={visibleNpcIds} interactiveNpcIds={interactiveNpcIds} forwardTriggerEnabled={storyNode === "minglin_path_open"} paused={introOpen || dialogueOpen || helpOpen || worldMapOpen || journalOpen || restartConfirm || busy || initializing || !ready} onNearChange={setNearTarget} onInteract={openDialogue} onReachForward={handleForwardReached} onZoomChange={setMapZoom} />}
         <div className="scene-vignette" aria-hidden="true" />
         <AlanHud hud={alanHud} sessionId={sessionId} stateVersion={stateVersion} compactAroundCouncil={scene.scene_id === "minglin"} onReplay={() => speakAlanMessage(alanHud)} onSpeakReply={text => speakAlanMessage(alanHud ? { ...alanHud, message: text } : null)} />
 
@@ -887,7 +903,7 @@ export default function Home() {
           </div>
         </section>}
 
-        {journalOpen && <InvestigationJournal inventory={gameState?.player.items ?? []} findings={findings} objective={navigation?.objective ?? "走近地標開始調查。"} onClose={()=>setJournalOpen(false)} near={nearTarget===primaryTarget} onReport={reportChoice ? ()=>requestChoice(reportChoice) : undefined} />}
+        {journalOpen && <InvestigationJournal inventory={gameState?.player.items ?? []} findings={findings} objective={navigation?.objective ?? "走近地標開始調查。"} onClose={()=>setJournalOpen(false)} near={nearTarget===primaryTarget} onReport={reportChoice ? ()=>requestChoice(reportChoice) : undefined} itemUseChoices={itemUseChoices} onUseItem={choice=>{setJournalOpen(false);setActiveLandmark(false);setDialogueOpen(true);selectChoice(choice);}} />}
 
         {initializing && (
           <div className="game-overlay" role="status" aria-live="polite">

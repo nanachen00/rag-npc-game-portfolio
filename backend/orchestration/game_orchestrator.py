@@ -521,6 +521,8 @@ class GameOrchestrator:
             parameters["destination_scene_id"] = action.destination_scene_id
         if action.story_choice_id:
             parameters["story_choice_id"] = action.story_choice_id
+        if action.item_use_id:
+            parameters["item_use_id"] = action.item_use_id
 
         return ParsedAction(
             intent=intent,

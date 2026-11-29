@@ -101,6 +101,7 @@ def _submit(client: TestClient, session_id: str, choice_id: str) -> dict:
             "action_mode": choice["action_mode"],
             "destination_scene_id": choice["destination_scene_id"],
             "story_choice_id": choice["choice_id"],
+            "item_use_id": choice.get("item_use_id"),
             "expected_state_version": state["state_version"],
         },
     )

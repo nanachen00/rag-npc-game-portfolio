@@ -36,7 +36,7 @@ def test_six_scene_preset_journey_never_calls_model_and_resumes(tmp_path):
             payload = {
                 "session_id": session_id, "action_id": str(uuid4()),
                 "expected_state_version": state["state_version"],
-                **{key: choice[key] for key in ("message", "target_npc_id", "action_mode", "destination_scene_id", "story_choice_id")},
+                **{key: choice.get(key) for key in ("message", "target_npc_id", "action_mode", "destination_scene_id", "story_choice_id", "item_use_id")},
             }
             response = client.post("/api/game/turn", json=payload)
             assert response.status_code == 200, response.text
@@ -114,7 +114,7 @@ def _advance(client, session_id, choice_id):
     choice = next(c for c in client.get(f"/api/game/{session_id}/choices").json() if c["choice_id"] == choice_id)
     payload = {
         "session_id": session_id, "action_id": str(uuid4()), "expected_state_version": state["state_version"],
-        **{key: choice[key] for key in ("message", "target_npc_id", "action_mode", "destination_scene_id", "story_choice_id")},
+        **{key: choice.get(key) for key in ("message", "target_npc_id", "action_mode", "destination_scene_id", "story_choice_id", "item_use_id")},
     }
     response = client.post("/api/game/turn", json=payload)
     assert response.status_code == 200, response.text

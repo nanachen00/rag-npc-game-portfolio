@@ -1,7 +1,10 @@
 """Build player-visible shortcuts from authoritative story and scene data."""
 
 from backend.content.characters import npc_is_present
-from backend.content.demo_story import available_demo_story_choices, available_npc_dialogue_choices
+from backend.content.demo_story import (
+    available_demo_story_choices,
+    available_npc_dialogue_choices,
+)
 from backend.content.scenes import require_scene, travel_destinations
 from backend.generation.gateway import TurnGuidance, TurnGuidanceAction
 from backend.schemas.game_state import GameState
@@ -53,7 +56,12 @@ def build_player_choices(
             # Keep existing quest dialogue, but travel must also advance the
             # story node. A plain scene change stranded legacy quest sessions.
             travel = [choice.to_player_choice() for choice in story_choices if choice.destination_scene_id]
-            return [*_dialogue_choices(state, quests)[:2], *travel[:2]]
+            item_actions = [
+                choice.to_player_choice()
+                for choice in story_choices
+                if choice.item_use_id is not None
+            ]
+            return [*_dialogue_choices(state, quests)[:2], *travel[:2], *item_actions]
         return [choice.to_player_choice() for choice in story_choices]
 
     travel = _travel_choices(state.current_scene_id)
@@ -102,6 +110,7 @@ def player_choice_action_matches(
         and action.target_npc_id == choice.target_npc_id
         and action.action_mode == choice.action_mode
         and action.destination_scene_id == choice.destination_scene_id
+        and action.item_use_id == choice.item_use_id
     )
 
 

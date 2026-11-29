@@ -55,6 +55,8 @@ class DemoStoryChoiceDefinition:
     ending_id: str | None = None
     game_over: bool = False
     emotion: str | None = None
+    item_use_id: str | None = None
+    required_inventory_ids: tuple[str, ...] = ()
 
     def to_player_choice(self) -> PlayerChoice:
         return PlayerChoice(
@@ -65,6 +67,7 @@ class DemoStoryChoiceDefinition:
             target_npc_id=self.target_npc_id,
             action_mode=self.action_mode,
             destination_scene_id=self.destination_scene_id,
+            item_use_id=self.item_use_id,
         )
 
 
@@ -229,6 +232,18 @@ DEMO_STORY_CHOICES: tuple[DemoStoryChoiceDefinition, ...] = (
         reveal_clue_ids=("factions_notice_anomaly",),
     ),
     *_minglin_travel_choices("minglin_briefed"),
+    _choice(
+        "find_vidalia_notes",
+        "minglin_briefed",
+        "minglin",
+        "查看林間石台的殘頁",
+        "我查看維達利亞身旁林間石台上未收妥的手札殘頁。",
+        "石台邊有一張未收妥的手札殘頁。你拾起它，認出上面記錄的是一位未記載的訪客。",
+        "minglin_briefed",
+        "兩條調查路線",
+        rule_event_id="E1-3_find_vidalia_notes",
+        reveal_clue_ids=("vidalia_observation_page_found",),
+    ),
     _choice(
         "ask_about_fire_elder",
         "minglin_briefed",
@@ -449,6 +464,18 @@ DEMO_STORY_CHOICES: tuple[DemoStoryChoiceDefinition, ...] = (
         reveal_clue_ids=("burial_fire_cycle",),
     ),
     _choice(
+        "find_remembrance_slab",
+        "demo_dust_complete",
+        "liuchen_valley",
+        "拾起銘記石板",
+        "我查看流塵谷岩壁旁幾乎空白的石板，並將它收好。",
+        "風沙從石板的舊紋間滑落，中央仍留著空白。你將它帶在身邊，等有足夠見證時再記下名字。",
+        "demo_dust_complete",
+        "流塵谷的見證",
+        rule_event_id="liuchen_find_remembrance_slab",
+        reveal_clue_ids=("remembrance_slab_found",),
+    ),
+    _choice(
         "return_with_fire_findings",
         "demo_fire_complete",
         "lieyi_plains",
@@ -540,6 +567,15 @@ DEMO_STORY_CHOICES: tuple[DemoStoryChoiceDefinition, ...] = (
         witness_npc_ids=("seth", "syra"), narrate_response=True,
     ),
     _choice(
+        "use_ember_amulet", "border_choice_resolved", "border_ruins",
+        "使用餘燼護符解讀火光",
+        "我拿出餘燼護符，對照廢墟邊緣殘留的火光。",
+        "護符裡的餘燼短暫亮起，沿著廢墟石縫映出一段被刻意抹去的火痕。你記下這條線索，沒有把它當成長老會的正式證詞。",
+        "border_choice_resolved", "餘燼護符・火痕線索",
+        item_use_id="ember_amulet", required_inventory_ids=("ember_amulet",),
+        reveal_clue_ids=("ember_amulet_trace",), visual_signal="ember",
+    ),
+    _choice(
         "return_after_border_choice", "border_choice_resolved", "border_ruins",
         "帶著邊境的選擇返回鳴霖", "我帶著這次邊境的選擇返回鳴霖。",
         "你離開邊境廢墟。這次選擇與實際持有的物品會隨旅程保存。",
@@ -554,6 +590,7 @@ DEMO_STORY_CHOICES: tuple[DemoStoryChoiceDefinition, ...] = (
         action_mode=ActionMode.MOVEMENT, destination_scene_id="memory_library",
         unlock_scene_ids=("memory_library",), special_scene_transition=True,
         required_completed_choice_ids=("border_help_both",),
+        item_use_id="fissure_map", required_inventory_ids=("fissure_map",),
     ),
     _choice(
         "enter_memory_library_with_elders", "demo_complete", "minglin",
@@ -572,6 +609,15 @@ DEMO_STORY_CHOICES: tuple[DemoStoryChoiceDefinition, ...] = (
         action_mode=ActionMode.MOVEMENT, destination_scene_id="memory_library",
         unlock_scene_ids=("memory_library",), special_scene_transition=True,
         required_completed_choice_ids=("border_ignore",),
+    ),
+    _choice(
+        "use_cloth_fragment_archive", "memory_library_arrival", "memory_library",
+        "用麻布殘片對照入侵紀錄",
+        "我拿出麻布殘片，對照藏庫裡的入侵紀錄。",
+        "麻布上的織紋與入侵紀錄邊角的封存記號相互吻合。你確認這不是普通的遺物，而是有人刻意留下的見證，並把對照結果寫進手記。",
+        "memory_library_arrival", "麻布殘片・入侵見證",
+        item_use_id="cloth_fragment", required_inventory_ids=("cloth_fragment",),
+        reveal_clue_ids=("cloth_fragment_archive",),
     ),
     _choice(
         "inspect_life_death_book", "memory_library_arrival", "memory_library",
@@ -1181,6 +1227,9 @@ BORDER_RESOLUTION_IDS = frozenset(choice.choice_id for choice in DEMO_STORY_CHOI
 MEMORY_LIBRARY_ENTRY_IDS = frozenset(
     ("enter_memory_library_with_map", "enter_memory_library_with_elders", "enter_memory_library_alone")
 )
+ITEM_DISCOVERY_CHOICE_IDS = frozenset(("find_vidalia_notes", "find_remembrance_slab"))
+OPTIONAL_ITEM_ACTION_IDS = frozenset(("use_ember_amulet", "use_cloth_fragment_archive"))
+ITEM_SUPPORT_CHOICE_IDS = ITEM_DISCOVERY_CHOICE_IDS | OPTIONAL_ITEM_ACTION_IDS
 AUTHORED_RULE_IDS = frozenset(
     choice.rule_event_id for choice in DEMO_STORY_CHOICES if choice.rule_event_id
 ) | WARNING_RULE_IDS
@@ -1263,6 +1312,11 @@ def available_demo_story_choices(state: GameState) -> tuple[DemoStoryChoiceDefin
     if warning:
         return warning
     completed = set(state.story_progress.completed_choice_ids)
+    used_item_ids = {
+        choice.item_use_id
+        for choice in DEMO_STORY_CHOICES
+        if choice.choice_id in completed and choice.item_use_id
+    }
     visited_both_regions = {"enter_lieyi_plains", "enter_liuchen_valley"}.issubset(
         completed
     )
@@ -1279,6 +1333,9 @@ def available_demo_story_choices(state: GameState) -> tuple[DemoStoryChoiceDefin
         )
         and (choice.choice_id not in BORDER_RESOLUTION_IDS or not border_resolution)
         and set(choice.required_completed_choice_ids).issubset(completed)
+        and set(choice.required_inventory_ids).issubset(state.player.inventory)
+        and (choice.item_use_id is None or choice.item_use_id not in used_item_ids)
+        and (choice.choice_id not in ITEM_DISCOVERY_CHOICE_IDS or choice.choice_id not in completed)
         and (
             not border_resolution
             or state.story_progress.node_id != "demo_complete"
@@ -1304,11 +1361,13 @@ def available_demo_story_choices(state: GameState) -> tuple[DemoStoryChoiceDefin
         available = tuple(
             sorted(available, key=lambda choice: choice.destination_scene_id is None)
         )
+    item_support = tuple(choice for choice in available if choice.choice_id in ITEM_SUPPORT_CHOICE_IDS)
+    main_choices = tuple(choice for choice in available if choice.choice_id not in ITEM_SUPPORT_CHOICE_IDS)
     # This hub can hold several independent Act 3 events at once. Truncating
     # here makes later events unreachable when their conditions overlap.
     if state.story_progress.node_id in {"veta_route_ready", "demo_complete"}:
-        return available
-    return available[:4]
+        return (*main_choices, *item_support)
+    return (*main_choices[:4], *item_support)
 
 
 def available_npc_dialogue_choices(state: GameState, npc_id: str) -> tuple[DemoStoryChoiceDefinition, ...]:
