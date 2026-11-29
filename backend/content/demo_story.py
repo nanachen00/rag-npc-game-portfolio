@@ -44,6 +44,7 @@ class DemoStoryChoiceDefinition:
     min_relations: tuple[tuple[str, int], ...] = ()  # 例如 (("vidalia", 60),)
     axis_min: int | None = None
     axis_max: int | None = None
+    usurp_max: int | None = None
     required_any_flags: tuple[str, ...] = ()  # 任一旗標為真即可
     requires_placed_runes: bool = False
     once_group: str | None = None  # 同群組任一選項做過後，整組不再出現
@@ -696,21 +697,27 @@ DEMO_STORY_CHOICES: tuple[DemoStoryChoiceDefinition, ...] = (
         epilogue_answer_value="可以選擇放下痛苦，但不能把他人的歷史改成不存在。",
     ),
     _choice(
-        "veta_q2_control", "veta_question_two", "veta_source",
-        "把記憶交給外界組織控制", "我回答維塔：我願意讓技術神權評議會決定哪些記憶能留下。",
-        "世界邊緣的裂痕同時張開。外界連線趁隙加深，技術神權評議會開始奪取維塔的力量。",
+        "veta_begin_usurp", "veta_final_choice", "veta_source",
+        "讓評議會嘗試接管維塔", "我選擇讓技術神權評議會接管維塔的力量。",
+        "外界連線在泉底亮起，維塔察覺技術神權評議會正試圖奪走她的力量。警告已經出現；你仍能切斷連線。",
         "veta_usurp_warning", "篡夢警告",
-        speaker_npc_id="veta",
-        rule_event_id="VETA_Q2_CONTROL", epilogue_answer_key="answer_q2",
-        epilogue_answer_value="我願意讓技術神權評議會決定哪些記憶能留下。",
+        speaker_npc_id="veta", rule_event_id="VETA_FINAL_CONTROL",
+        usurp_max=74, once_group="veta_usurp_attempt",
     ),
     _choice(
         "confirm_usurp_after_warning", "veta_usurp_warning", "veta_source",
-        "五次警告脈衝後仍讓評議會奪權", "我理解警告，仍選擇讓技術神權評議會奪取維塔的力量。",
-        "五次警告脈衝逐一熄滅，你仍未切斷外界連線。技術神權評議會的篡奪倒數啟動，其他世界去向隨控制權關閉。",
+        "警告後仍讓評議會奪權", "我理解警告，仍選擇讓技術神權評議會奪取維塔的力量。",
+        "你仍未切斷外界連線。技術神權評議會的篡奪倒數啟動，其他世界去向隨控制權關閉。",
         "veta_final_choice", "維塔三問：世界的去向",
         speaker_npc_id="veta",
         rule_event_id="VETA_USURP_CONFIRM",
+    ),
+    _choice(
+        "cancel_usurp_after_warning", "veta_usurp_warning", "veta_source",
+        "切斷評議會的連線", "我不讓技術神權評議會接管維塔，現在切斷連線。",
+        "泉底的外界訊號逐漸暗下。維塔等你重新決定這個世界要走向何處。",
+        "veta_final_choice", "維塔三問：世界的去向",
+        speaker_npc_id="veta",
     ),
     _choice(
         "choose_long_sleep", "veta_final_choice", "veta_source",
@@ -946,6 +953,8 @@ def _choice_conditions_met(choice: DemoStoryChoiceDefinition, state: GameState, 
     if choice.axis_min is not None and state.axis < choice.axis_min:
         return False
     if choice.axis_max is not None and state.axis > choice.axis_max:
+        return False
+    if choice.usurp_max is not None and state.usurp > choice.usurp_max:
         return False
     if choice.required_any_flags and not any(state.flags.get(flag) for flag in choice.required_any_flags):
         return False

@@ -72,10 +72,11 @@ def final_choices(state: GameState) -> set[str]:
 
 
 @pytest.mark.asyncio
-async def test_first_two_questions_only_record_epilogue_flags(tmp_path) -> None:
+@pytest.mark.parametrize("q2_choice", ["veta_q2_remember", "veta_q2_release"])
+async def test_first_two_questions_only_record_epilogue_flags(tmp_path, q2_choice) -> None:
     state = veta_state(relations={"vidalia": 50, "menmesvento": 50}, axis=5)
 
-    stored = await _play(tmp_path, state, *_TO_FINAL_CHOICE)
+    stored = await _play(tmp_path, state, "enter_veta_source", "veta_q1_each_life", q2_choice)
 
     assert stored.story_progress.node_id == "veta_final_choice"
     assert stored.axis == 5
@@ -83,6 +84,60 @@ async def test_first_two_questions_only_record_epilogue_flags(tmp_path) -> None:
     assert stored.npc_states["vidalia"].relation == 50
     assert stored.npc_states["menmesvento"].relation == 50
     assert set(stored.flags["epilogue_flags"]) == {"answer_q1", "answer_q2"}
+
+
+@pytest.mark.asyncio
+async def test_free_speech_at_veta_cannot_change_ending_scores(tmp_path) -> None:
+    class CountingJudge:
+        calls = 0
+
+        async def judge(self, request):
+            self.calls += 1
+            return NarrativeAIResponse(
+                scene=request.scene_name,
+                speaker=request.target_npc_id,
+                delta=DeltaPayload(axis=5, usurp=2),
+                reason="不應在維塔問答時套用",
+            )
+
+    class PassivePlanner:
+        async def propose(self, action, parsed_action, state, turn_guidance):
+            return StoryProposal(
+                session_id=action.session_id,
+                turn_number=state.turn_count + 1,
+                intent_summary="維塔聽見玩家回答。",
+                proposed_dialogue=[DialogueLine(
+                    speaker_type=SpeakerType.NPC,
+                    speaker_id="veta",
+                    speaker_name="維塔",
+                    text="我聽見了。請從眼前的道路中選擇。",
+                )],
+            )
+
+    state = veta_state(relations={"vidalia": 60, "menmesvento": 60}, axis=5)
+    state.current_scene_id = "veta_source"
+    state.story_progress.node_id = "veta_question_one"
+    engine = create_database_engine(f"sqlite+aiosqlite:///{tmp_path / 'veta-speech.db'}")
+    await create_schema(engine)
+    repository = SqlAlchemyGameRepository(create_async_session_factory(engine))
+    await repository.create_or_get_session(state)
+    judge = CountingJudge()
+    orchestrator = GameOrchestrator(repository, story_planner=PassivePlanner(), narrative_judge=judge)
+
+    await orchestrator.process_turn(PlayerAction(
+        session_id=state.session_id,
+        action_id=uuid4(),
+        message="如果只有一次生命，我仍願意活著。",
+        target_npc_id="veta",
+        expected_state_version=state.state_version,
+    ))
+
+    stored = await repository.get_state(state.session_id)
+    assert judge.calls == 0
+    assert stored.axis == 5
+    assert stored.usurp == 0
+    assert stored.npc_states["vidalia"].relation == 60
+    assert stored.npc_states["menmesvento"].relation == 60
 
 
 @pytest.mark.parametrize(
@@ -135,13 +190,43 @@ async def test_offline_fixed_choices_can_reach_dust_return_during_usurp_countdow
 
     at_choice = await _play(
         tmp_path, state, "enter_veta_source", "veta_q1_recurring_life",
-        "veta_q2_control", "confirm_usurp_after_warning",
+        "veta_q2_release", "veta_begin_usurp", "confirm_usurp_after_warning",
     )
 
     assert at_choice.usurp >= 90
     assert "choose_dust_return" in final_choices(at_choice)
     stored = await _play(tmp_path, at_choice, "choose_dust_return")
     assert stored.final_ending == "塵歸"
+
+
+@pytest.mark.asyncio
+async def test_final_usurp_attempt_can_be_cancelled_after_warning(tmp_path) -> None:
+    state = veta_state(relations={"menmesvento": 40})
+
+    warned = await _play(
+        tmp_path, state, "enter_veta_source", "veta_q1_each_life",
+        "veta_q2_remember", "veta_begin_usurp",
+    )
+    assert warned.usurp == 75
+    assert warned.warning_triggered
+
+    cancelled = await _play(tmp_path, warned, "cancel_usurp_after_warning")
+    assert cancelled.story_progress.node_id == "veta_final_choice"
+    assert cancelled.usurp == 75
+    assert "veta_begin_usurp" not in {choice.choice_id for choice in available_demo_story_choices(cancelled)}
+    assert final_choices(cancelled) == {"choose_long_sleep", "choose_wake"}
+
+
+@pytest.mark.asyncio
+async def test_final_usurp_attempt_is_hidden_after_prior_warning(tmp_path) -> None:
+    state = veta_state(relations={"menmesvento": 40})
+    state.usurp = 75
+    state.warning_triggered = True
+
+    at_choice = await _play(tmp_path, state, *_TO_FINAL_CHOICE)
+
+    assert "veta_begin_usurp" not in {choice.choice_id for choice in available_demo_story_choices(at_choice)}
+    assert final_choices(at_choice) == {"choose_long_sleep", "choose_wake"}
 
 
 @pytest.mark.asyncio

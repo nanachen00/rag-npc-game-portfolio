@@ -6,7 +6,7 @@ from backend.schemas.game_state import GameState, StoryPhase
 # 所以把規格 v3 的四個階段對應到主線的劇情節點：
 # - 階段二：兩區調查完後第一次前往邊境廢墟（E2-3 屬於中期事件）
 # - 階段三：進入記憶圖書館，開始揭露真相 A／B／C
-# - 進入維塔源頭暫時維持階段三：第 2 題「控制」仍是現行的篡夢路線（篡奪值 +90），
+# - 進入維塔源頭暫時維持階段三：最後抉擇可明確啟動篡夢警告，
 #   階段四會鎖住篡奪值；等階段三的篡夢倒數流程接上後再改成階段四
 STORY_CHOICE_PHASES: dict[str, StoryPhase] = {
     "preview_border_ruins": StoryPhase.ACT2_MIDTERM,

@@ -254,7 +254,7 @@ def test_every_authored_story_edge_is_playable_end_to_end(tmp_path) -> None:
             "inspect_invasion_archive", "inspect_life_death_book", "contact_alan_observer",
             "seek_menmesvento_after_truths", "decline_dust_return_token",
             "return_to_minglin_for_veta", "enter_veta_source", "veta_q1_recurring_life",
-            "veta_q2_control", "confirm_usurp_after_warning", "choose_usurp",
+            "veta_q2_release", "veta_begin_usurp", "confirm_usurp_after_warning", "choose_usurp",
         ),
         "dust-return-during-usurp": (
             "travel_to_minglin_rune_grove", "trace_dust_runes", "enter_liuchen_valley",
@@ -265,7 +265,18 @@ def test_every_authored_story_edge_is_playable_end_to_end(tmp_path) -> None:
             "inspect_invasion_archive", "inspect_life_death_book", "contact_alan_observer",
             "seek_menmesvento_after_truths", "accept_dust_return_token",
             "return_to_minglin_for_veta", "enter_veta_source", "veta_q1_recurring_life",
-            "veta_q2_control", "confirm_usurp_after_warning", "choose_dust_return",
+            "veta_q2_release", "veta_begin_usurp", "confirm_usurp_after_warning", "choose_dust_return",
+        ),
+        "cancel-usurp-at-warning": (
+            "travel_to_minglin_rune_grove", "trace_dust_runes", "enter_liuchen_valley",
+            "listen_to_forgotten_names", "return_with_dust_findings",
+            "travel_to_minglin_life_spring", "study_spring_ash", "enter_lieyi_plains",
+            "observe_sacred_fire", "return_with_fire_findings", "preview_border_ruins",
+            "border_help_both", "return_after_border_choice", "enter_memory_library_with_map",
+            "inspect_invasion_archive", "inspect_life_death_book", "contact_alan_observer",
+            "seek_menmesvento_after_truths", "accept_dust_return_token",
+            "return_to_minglin_for_veta", "enter_veta_source", "veta_q1_recurring_life",
+            "veta_q2_release", "veta_begin_usurp", "cancel_usurp_after_warning", "choose_wake",
         ),
         "positive-authored-stance": (
             "travel_to_minglin_rune_grove", "trace_dust_runes", "enter_liuchen_valley",
@@ -346,10 +357,10 @@ def test_every_authored_story_edge_is_playable_end_to_end(tmp_path) -> None:
                     assert turn["story"]["dialogue"][0]["speaker_id"] == "alan"
                     assert turn["story"]["dialogue"][0]["speaker_name"] == "艾倫・沃克"
                     assert "技術神權評議會" in turn["story"]["dialogue"][0]["text"]
-                if choice_id.startswith("veta_q") or choice_id == "confirm_usurp_after_warning":
+                if choice_id.startswith("veta_q") or choice_id in {"veta_begin_usurp", "confirm_usurp_after_warning", "cancel_usurp_after_warning"}:
                     assert turn["story"]["dialogue"][0]["speaker_id"] == "veta"
                     assert turn["story"]["dialogue"][0]["speaker_name"] == "維塔"
-                if choice_id in {"veta_q2_control", "confirm_usurp_after_warning", "choose_usurp"}:
+                if choice_id in {"veta_begin_usurp", "confirm_usurp_after_warning", "choose_usurp"}:
                     dialogue = " ".join(line["text"] for line in turn["story"]["dialogue"])
                     assert "技術神權評議會" in dialogue
                     assert "你取代沉睡巨龍" not in dialogue

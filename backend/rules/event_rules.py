@@ -53,13 +53,13 @@ class EventRules:
         "PRE_VETA_PRESERVE_CYCLE": {"axis": -20, "usurp": 0, "relation": {}, "flags": {}},
         "PRE_VETA_ACCEPT_ENDINGS": {"axis": 20, "usurp": 0, "relation": {}, "flags": {}},
 
-        # 終局維塔三問：規格 v3 第 1、2 題只記入尾聲旗標（epilogue_flags），不加數值。
-        # VETA_Q2_CONTROL／VETA_USURP_CONFIRM 是現行的篡夢路線，等階段三的篡夢倒數流程接上後再移除。
+        # 終局維塔三問：第 1、2 題只記入尾聲旗標，不加數值。
+        # 現行篡夢 Demo 由最後抉擇時的明確奪權選項啟動；第三階段倒數仍待接上。
         "VETA_Q1_EACH_LIFE": {"axis": 0, "usurp": 0, "relation": {}, "flags": {}},
         "VETA_Q1_RECURRING": {"axis": 0, "usurp": 0, "relation": {}, "flags": {}},
         "VETA_Q2_REMEMBER": {"axis": 0, "usurp": 0, "relation": {}, "flags": {}},
         "VETA_Q2_RELEASE": {"axis": 0, "usurp": 0, "relation": {}, "flags": {}},
-        "VETA_Q2_CONTROL": {"axis": 0, "usurp": 90, "relation": {}, "flags": {}},
+        "VETA_FINAL_CONTROL": {"axis": 0, "usurp": 90, "relation": {}, "flags": {}},
         "VETA_USURP_CONFIRM": {"axis": 0, "usurp": 15, "relation": {}, "flags": {}, "clear_warning_cooldown": True},
     }
 

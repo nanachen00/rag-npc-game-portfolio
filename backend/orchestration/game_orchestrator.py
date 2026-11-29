@@ -294,6 +294,11 @@ class GameOrchestrator:
         missing or broken endpoint never blocks the NPC's reply.
         """
 
+        # Veta's first two questions only record epilogue answers. Once the
+        # player reaches the source, free speech cannot change ending scores;
+        # only an explicit authored final choice may do so.
+        if state.current_scene_id == "veta_source":
+            return state, None
         if self.narrative_judge is None:
             return state, None
         # The text check narrows the candidate set; the independent AI review
