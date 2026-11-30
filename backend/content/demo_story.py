@@ -42,6 +42,7 @@ class DemoStoryChoiceDefinition:
     rune_site: str | None = None  # E2-4：放置觀測符印的地點（寫入 flags["placed_runes"]，供之後拆除）
     # 觸發條件（規格 v3 事件清單）：全部符合才會出現
     min_relations: tuple[tuple[str, int], ...] = ()  # 例如 (("vidalia", 60),)
+    phase_turns_min: int | None = None
     axis_min: int | None = None
     axis_max: int | None = None
     usurp_min: int | None = None
@@ -609,6 +610,26 @@ DEMO_STORY_CHOICES: tuple[DemoStoryChoiceDefinition, ...] = (
         action_mode=ActionMode.MOVEMENT, destination_scene_id="memory_library",
         unlock_scene_ids=("memory_library",), special_scene_transition=True,
         required_completed_choice_ids=("border_ignore",),
+    ),
+    _choice(
+        "andre_introduces_menmesvento", "demo_complete", "minglin",
+        "請安德烈引薦門梅司文托", "我請安德烈引薦我去見門梅司文托，查清自己的身分。",
+        "安德烈帶你到流塵谷。門梅司文托親手翻開生死簿，讓你看見屬於自己的那頁一片空白。",
+        "memory_truth_a", "真相一：無名者",
+        action_mode=ActionMode.MOVEMENT, destination_scene_id="liuchen_valley",
+        special_scene_transition=True, unlock_scene_ids=("liuchen_valley", "memory_library"),
+        min_relations=(("andre", 60),), rule_event_id="Truth_A",
+        reveal_clue_ids=("truth_a_blank_page",),
+    ),
+    _choice(
+        "menmesvento_truth_fallback", "demo_complete", "minglin",
+        "回應門梅司文托的來訪", "我跟著主動來訪的門梅司文托前往流塵谷，查看生死簿。",
+        "門梅司文托不願讓你繼續在猜測中徘徊。他帶你回到流塵谷，親手翻開生死簿：你的那頁仍是空白。",
+        "memory_truth_a", "真相一：無名者",
+        action_mode=ActionMode.MOVEMENT, destination_scene_id="liuchen_valley",
+        special_scene_transition=True, unlock_scene_ids=("liuchen_valley", "memory_library"),
+        phase_turns_min=30, rule_event_id="Truth_A",
+        reveal_clue_ids=("truth_a_blank_page",),
     ),
     _choice(
         "use_cloth_fragment_archive", "memory_library_arrival", "memory_library",
@@ -1204,6 +1225,8 @@ def _choice_conditions_met(choice: DemoStoryChoiceDefinition, state: GameState, 
         npc = state.npc_states.get(npc_id)
         if npc is None or npc.relation < minimum:
             return False
+    if choice.phase_turns_min is not None and state.phase_turns < choice.phase_turns_min:
+        return False
     if choice.axis_min is not None and state.axis < choice.axis_min:
         return False
     if choice.axis_max is not None and state.axis > choice.axis_max:
@@ -1236,7 +1259,8 @@ WARNING_RULE_IDS = frozenset(("W", "W_expose_elders"))
 BORDER_RULE_IDS = frozenset(("E2-3_help_both", "E2-3_report", "E2-3_ignore"))
 BORDER_RESOLUTION_IDS = frozenset(choice.choice_id for choice in DEMO_STORY_CHOICES if choice.rule_event_id in BORDER_RULE_IDS)
 MEMORY_LIBRARY_ENTRY_IDS = frozenset(
-    ("enter_memory_library_with_map", "enter_memory_library_with_elders", "enter_memory_library_alone")
+    ("enter_memory_library_with_map", "enter_memory_library_with_elders", "enter_memory_library_alone",
+     "andre_introduces_menmesvento", "menmesvento_truth_fallback")
 )
 ITEM_DISCOVERY_CHOICE_IDS = frozenset(("find_vidalia_notes", "find_remembrance_slab"))
 OPTIONAL_ITEM_ACTION_IDS = frozenset((

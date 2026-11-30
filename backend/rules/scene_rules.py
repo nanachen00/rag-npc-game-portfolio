@@ -13,6 +13,8 @@ STORY_CHOICE_PHASES: dict[str, StoryPhase] = {
     "enter_memory_library_with_map": StoryPhase.ACT3_FREEDOM,
     "enter_memory_library_with_elders": StoryPhase.ACT3_FREEDOM,
     "enter_memory_library_alone": StoryPhase.ACT3_FREEDOM,
+    "andre_introduces_menmesvento": StoryPhase.ACT3_FREEDOM,
+    "menmesvento_truth_fallback": StoryPhase.ACT3_FREEDOM,
     "enter_veta_source": StoryPhase.ACT3_FREEDOM,
 }
 # 規格 v3 各階段的最高回合。到達時只提示下一步，不強制換階段（主線靠劇情節點推進）。

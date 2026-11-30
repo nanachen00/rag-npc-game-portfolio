@@ -133,3 +133,42 @@ def test_main_story_moves_through_three_phases(tmp_path) -> None:
                 state = client.portal.call(app.state.game_orchestrator.get_state, session_id)
                 assert state.phase_turns == 1
         assert phase() == StoryPhase.ACT3_FREEDOM
+
+
+@pytest.mark.parametrize("route", ["andre_introduces_menmesvento", "menmesvento_truth_fallback"])
+def test_second_truth_a_routes_continue_to_an_ending(tmp_path, route: str) -> None:
+    app = create_app(f"sqlite+aiosqlite:///{tmp_path / 'truth-routes.db'}")
+    state = GameState(session_id="truth-routes", story_phase=StoryPhase.ACT2_MIDTERM)
+    state.current_scene_id = "minglin"
+    state.story_progress.node_id = "demo_complete"
+    state.story_progress.completed_choice_ids = ["border_help_both"]
+    state.story_progress.unlocked_scene_ids.extend(["liuchen_valley", "memory_library"])
+    if route == "andre_introduces_menmesvento":
+        state.npc_states["andre"].relation = 60
+    else:
+        state.phase_turns = 30
+
+    with TestClient(app) as client:
+        client.portal.call(app.state.game_orchestrator._repository.create_or_get_session, state)
+        choices = client.get("/api/game/truth-routes/choices").json()
+        ids = {choice["choice_id"] for choice in choices}
+        assert route in ids
+        if route == "andre_introduces_menmesvento":
+            assert "menmesvento_truth_fallback" not in ids
+
+        _submit(client, state.session_id, route)
+        after_a = client.portal.call(app.state.game_orchestrator.get_state, state.session_id)
+        assert after_a.truth_level == 1
+        assert after_a.story_phase == StoryPhase.ACT3_FREEDOM
+        assert after_a.current_scene_id == "liuchen_valley"
+
+        for choice_id in (
+            "inspect_invasion_archive", "contact_alan_observer",
+            "seek_menmesvento_after_truths", "decline_dust_return_token",
+            "return_to_minglin_for_veta", "enter_veta_source",
+            "veta_q1_each_life", "veta_q2_remember", "choose_long_sleep",
+        ):
+            _submit(client, state.session_id, choice_id)
+        ended = client.portal.call(app.state.game_orchestrator.get_state, state.session_id)
+        assert ended.truth_level == 3
+        assert ended.final_ending == "長眠"

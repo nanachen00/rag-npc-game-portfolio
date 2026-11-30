@@ -427,6 +427,9 @@ def test_every_authored_story_edge_is_playable_end_to_end(tmp_path) -> None:
         # 需要關係值 ≥ 60 的事件（E3-2～E3-4）靠對話累積，固定選項路線走不到，
         # 改由 test_act3_events.py 以指定狀態驗證
         and not choice.min_relations
+            # The 30-turn Truth A fallback is covered by the phase progression
+            # route test; normal fixed-choice paths enter the library earlier.
+            and choice.phase_turns_min is None
         and choice.source_node_id != "side_vidalia_offer"
         # 先前已達 75 的警告由獨立狀態路線驗證；固定選項主線不會預置該狀態。
         and choice.choice_id not in {"wait_for_prior_warning", "resume_usurp_after_prior_warning"}
