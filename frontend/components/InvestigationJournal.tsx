@@ -43,7 +43,7 @@ export default function InvestigationJournal({findings,objective,onClose,onRepor
         <small>{finding.scene_name} · {finding.kind==="conversation"?"交談記錄":"現場調查"}</small>
         <h3>{finding.title}</h3>
         <p>{finding.summary}</p>
-      </article>)}</div> : <p className={styles.emptyFindings}>手記還是空白的。向維達利亞詢問調查方向，再到泉眼或符石林走近地標按 E。</p>}
+      </article>)}</div> : <p className={styles.emptyFindings}>手記還是空白的。沿著目前任務前進，找到的線索會記在這裡。</p>}
       {onReport && <button className={styles.reportButton} onClick={onReport}>{near?"向維達利亞回報這些紀錄":"走向維達利亞，準備回報"} →</button>}
       <p className={styles.hint}>交談記錄與現場調查分開標示。NPC 只會承接親自參與或你實際回報的內容。</p>
     </section>

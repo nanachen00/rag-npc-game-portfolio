@@ -34,10 +34,30 @@ _BORDER_EPILOGUES = {
     "border_ignore": "你沒有介入邊境那兩人的處境；他們後來去了哪裡，沒有人知道。",
 }
 
-# 主軸在區間內的位置：同一個結局的語氣（規格 v3「世界影響」）。篡夢由外部組織奪權，不加。
-_AXIS_TONE_GUARD = "你一路選擇守護這個夢；世界帶著那份安穩走了下去。"
-_AXIS_TONE_WAKE = "你一路選擇面對真實；世界帶著那份清醒走了下去。"
-_AXIS_TONE_MIDDLE = "你始終在守護與清醒之間猶豫，這份遺憾也留在了結局裡。"
+# 主軸只描述玩家的立場，語氣仍須符合實際結局。醒夢區若缺少門梅司文托的
+# 助力會退回長眠；新夢也不是「猶豫」造成的遺憾。
+_AXIS_TONES = {
+    "長眠": (
+        "你一路傾向守護既有的夢，最後讓維塔繼續長眠。",
+        "你曾在守護與醒來之間猶豫，最後讓維塔繼續長眠。",
+        "你曾想打破循環，卻缺少喚醒維塔的助力；世界最後仍留在原有的輪迴中。",
+    ),
+    "醒來": (
+        None,
+        "你曾在守護與醒來之間猶豫，最後仍選擇喚醒維塔。",
+        "你一路傾向打破循環，最後選擇喚醒維塔。",
+    ),
+    "新夢": (
+        None,
+        "你在守護與醒來之間找到第三條路，協助維塔開始新的創造。",
+        None,
+    ),
+    "塵歸": (
+        "你曾傾向守護既有的夢，最後選擇抹除自己，不替世界決定去向。",
+        "你尚未選定守護或醒來，最後選擇抹除自己，不替世界決定去向。",
+        "你曾傾向打破循環，最後選擇抹除自己，不替世界決定去向。",
+    ),
+}
 
 # 篡奪值（未達 90）：世界殘留的傷痕與異象程度
 _USURP_SCAR_MILD = "世界邊緣仍留著被外力撕開的細小裂痕，偶爾還能看見不屬於夢境的光。"
@@ -50,12 +70,12 @@ _ELDER_COOPERATION = "長老會曾與外界合作的事沒有被遺忘；議會�
 def _world_fragments(state: GameState) -> list[str]:
     fragments: list[str] = []
     if state.final_ending != "篡夢":
-        if state.axis <= -20:
-            fragments.append(_AXIS_TONE_GUARD)
-        elif state.axis >= 20:
-            fragments.append(_AXIS_TONE_WAKE)
-        else:
-            fragments.append(_AXIS_TONE_MIDDLE)
+        tones = _AXIS_TONES.get(state.final_ending)
+        if tones:
+            axis_region = 0 if state.axis <= -20 else 2 if state.axis >= 20 else 1
+            tone = tones[axis_region]
+            if tone:
+                fragments.append(tone)
         if 75 <= state.usurp < 90:
             fragments.append(_USURP_SCAR_DEEP)
         elif 50 <= state.usurp < 75:

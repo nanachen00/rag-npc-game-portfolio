@@ -390,8 +390,10 @@ def test_every_authored_story_edge_is_playable_end_to_end(tmp_path) -> None:
             "side_spring_anomaly", "pump_ignore", "rune_refuse_spring",
         ),
         "trial-testify": (
-            *_TO_BORDER_RESOLUTION, "border_help_both", "return_after_border_choice",
-            "side_burial_trial", "testify_for_mummy", "return_after_trial_testimony",
+            *_TO_BORDER_RESOLUTION[:-2], "find_remembrance_slab",
+            *_TO_BORDER_RESOLUTION[-2:], "border_help_both", "return_after_border_choice",
+            "side_burial_trial", "testify_for_mummy", "record_remembrance_slab_name",
+            "return_after_trial_testimony",
         ),
         "trial-name-escape": (
             *_TO_BORDER_RESOLUTION, "border_help_both", "return_after_border_choice",

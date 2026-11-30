@@ -76,11 +76,24 @@ def test_unfinished_game_has_no_epilogue() -> None:
 
 
 @pytest.mark.parametrize(
-    ("axis", "phrase"),
-    [(-25, "選擇守護這個夢"), (25, "選擇面對真實"), (0, "猶豫"), (19, "猶豫")],
+    ("ending", "axis", "phrase", "excluded"),
+    [
+        ("長眠", -25, "最後讓維塔繼續長眠", "清醒"),
+        ("長眠", 0, "最後讓維塔繼續長眠", "第三條路"),
+        ("長眠", 25, "缺少喚醒維塔的助力", "世界帶著那份清醒"),
+        ("醒來", 0, "最後仍選擇喚醒維塔", "繼續長眠"),
+        ("醒來", 25, "最後選擇喚醒維塔", "繼續長眠"),
+        ("新夢", 0, "找到第三條路", "遺憾"),
+        ("塵歸", -25, "不替世界決定去向", "世界帶著那份安穩"),
+        ("塵歸", 0, "不替世界決定去向", "遺憾"),
+        ("塵歸", 25, "不替世界決定去向", "世界帶著那份清醒"),
+    ],
 )
-def test_axis_position_sets_the_tone(axis, phrase) -> None:
-    assert phrase in ending_epilogue_text(ended(axis=axis))
+def test_axis_position_sets_the_tone_for_the_actual_ending(ending, axis, phrase, excluded) -> None:
+    text = ending_epilogue_text(ended(ending, axis=axis))
+
+    assert phrase in text
+    assert excluded not in text
 
 
 def test_usurp_ending_has_no_tone_or_scar_line() -> None:
