@@ -2,6 +2,7 @@
 
 These lines describe the two world-impact questions without changing ending
 eligibility, scores, or the fixed outcome of any of the five endings.
+規格 v3 尾聲另依邊境抉擇（E2-3）與守護者關係補一句；同樣不改結局與分數。
 """
 
 from backend.schemas.game_state import GameState
@@ -26,6 +27,23 @@ _TRIAL_EPILOGUES = {
 }
 
 
+# 邊境抉擇（E2-3）：依本局實際完成的固定選項
+_BORDER_EPILOGUES = {
+    "border_help_both": "塞特與希拉帶著你的協助離開邊境廢墟，繼續尋找屬於他們的出路。",
+    "border_report": "邊境那次相遇被呈報給長老會；塞特與希拉的下落，從此只留在長老會的紀錄裡。",
+    "border_ignore": "你沒有介入邊境那兩人的處境；他們後來去了哪裡，沒有人知道。",
+}
+
+# 守護者關係達 60（與新夢門檻相同）時各補一句。塵歸會讓主角從因果中消失，
+# 角色不會記得主角，所以塵歸不加這幾句。
+RELATION_EPILOGUE_THRESHOLD = 60
+_RELATION_EPILOGUES = (
+    ("vidalia", "維達利亞把與你共度的時光，收進了鳴霖千年的寧靜裡。"),
+    ("menmesvento", "門梅司文托記得，曾有一位外來者願意聽他把關於死亡的話說完。"),
+    ("andre", "安德烈仍在屏障邊巡查，偶爾會提起那位陪他一起追查真相的外來者。"),
+)
+
+
 def ending_epilogue_text(state: GameState) -> str | None:
     """Return only fragments grounded in answers actually saved this run."""
 
@@ -33,11 +51,20 @@ def ending_epilogue_text(state: GameState) -> str | None:
         return None
     answers = state.flags.get("epilogue_flags")
     if not isinstance(answers, dict):
-        return None
+        answers = {}
+    completed = state.story_progress.completed_choice_ids
     fragments = [
         _LIFE_EPILOGUES.get(answers.get("answer_q1")),
         _MEMORY_EPILOGUES.get(answers.get("answer_q2")),
         _TRIAL_EPILOGUES.get(answers.get("e2_2_outcome")),
+        next((text for choice_id, text in _BORDER_EPILOGUES.items() if choice_id in completed), None),
     ]
+    if state.final_ending != "塵歸":
+        fragments.extend(
+            text
+            for npc_id, text in _RELATION_EPILOGUES
+            if npc_id in state.npc_states
+            and state.npc_states[npc_id].relation >= RELATION_EPILOGUE_THRESHOLD
+        )
     visible = [fragment for fragment in fragments if fragment]
     return " ".join(visible) if visible else None
