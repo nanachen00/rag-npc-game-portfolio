@@ -59,6 +59,16 @@ docker compose -f infra/npc_gateway/compose.yaml exec runtime sh -lc '
 
 標準化資料不會自動改變現有 LoRA 權重。八個訓練入口都接受 `TRAINING_DATA_FILE` 指向各自的標準化副本；先執行上面的驗證與人工情境抽查，再於 Docker 訓練環境重訓。安德烈入口以固定種子切分資料，不再從人格目標讀取由後端負責的 `relation_delta`。重訓完成後仍須保留舊權重、記錄新權重雜湊，並分開比較原始模型探針與 Gateway 守門後成績。這一階段只整理資料與入口，沒有啟動重訓。
 
+### 重訓紀錄
+
+| 日期 | 角色 | 訓練資料 | 環境 | 新權重雜湊（`adapter_model.safetensors` SHA-256） | 舊權重 |
+| --- | --- | --- | --- | --- | --- |
+| 2026-11-30 | 維塔 | 標準化副本 `npc_train_veta.jsonl` 489 筆、505 個 assistant 目標（依隔離清單排除 4 筆「醒來後世界消失」的舊樣本） | 校機 `unsloth/unsloth` Docker 容器；訓練期間暫停 `rag-npc-llm` | `e5b813872acfbe840c71f2efe1e7a54f201af1f8f75f9f01bb63f1899bc14835` | 已刪除，無法退回 |
+
+重訓後在校機直接詢問 `veta-lora`：附上作者設定參考資料時，回答「這裡還會在……可是我定下的規則會散掉」，與作者設定一致；未附參考資料時不再說世界會消失。
+
+2026-11-30 另將 `vidalia_train.jsonl` 的 14 筆「烈焱原」錯字改為「烈燚原」（隔離樣本第 59 行不含此字，雜湊不變）；維達利亞權重尚未重訓。
+
 GitHub 的 `train` 分支是另一套無共同祖先的 RAG 實驗，不是這八份 NPC LoRA 資料的統一格式來源，不應直接合併到 `main`。
 
 語意審查的資料蒐集、人工標註與獨立 Judge 資料集流程見
