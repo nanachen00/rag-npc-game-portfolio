@@ -93,7 +93,8 @@ trainer_stats = trainer.train()
 print("訓練完成！")
 
 # 儲存最終 LoRA 權重
-output_path = "training/outputs/veta_lora_model"
+# 重訓時可指定新的輸出位置，保留舊權重以便比較與退回
+output_path = os.environ.get("LORA_OUTPUT_PATH", "training/outputs/veta_lora_model")
 model.save_pretrained(output_path)
 tokenizer.save_pretrained(output_path)
 print(f"新模型權重已成功儲存至 {output_path}")

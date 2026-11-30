@@ -4,6 +4,7 @@ from uuid import uuid4
 
 import pytest
 
+from backend.content.rag_corpus import public_knowledge_for_npc
 from backend.generation.rule_based_planner import RuleBasedStoryPlanner
 from backend.schemas.content import MemoryItem, NPCGenerationContext
 from backend.schemas.game_state import GameState, PlayerState
@@ -71,6 +72,25 @@ def make_inputs(
         expected_state_version=state.state_version,
     )
     return action, ParsedAction(intent="dialogue", target_ids=["vidalia"]), state
+
+
+@pytest.mark.asyncio
+async def test_veta_answers_awakening_question_from_confirmed_world_rule() -> None:
+    context = make_context(
+        npc_id="veta",
+        public_profile={"name": "維塔", "scene_name": "維塔沉眠之所"},
+        knowledge=public_knowledge_for_npc("veta", current_turn=0, setting_version=1),
+    )
+    planner = RuleBasedStoryPlanner(FixedContextProvider(context))
+    action, parsed, state = make_inputs("維塔，如果妳醒來，世界和居民還會存在嗎？")
+    action.target_npc_id = "veta"
+    state.current_scene_id = "veta_source"
+
+    proposal = await planner.propose(action, parsed, state)
+
+    assert "世界及居民仍然存在" in proposal.proposed_dialogue[0].text
+    assert "輪迴與復活規則會失效" in proposal.proposed_dialogue[0].text
+    assert proposal.event_proposals == []
 
 
 @pytest.mark.asyncio

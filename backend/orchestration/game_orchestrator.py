@@ -184,7 +184,7 @@ class GameOrchestrator:
         if state.story_progress.node_id in {"elder_pursuit", "trial_attack"} and not action.story_choice_id:
             raise StoryChoiceUnavailableError("Choose an available escape action while danger closes in")
 
-        if action.target_npc_id in NPC_SCENES and not npc_available_in_state(action.target_npc_id, state):
+        if (action.target_npc_id in NPC_SCENES or action.target_npc_id == "veta") and not npc_available_in_state(action.target_npc_id, state):
             raise NpcUnavailableError(
                 f"NPC '{action.target_npc_id}' is not present in the current scene"
             )

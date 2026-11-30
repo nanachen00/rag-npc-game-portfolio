@@ -60,8 +60,21 @@ class RuleBasedStoryPlanner:
         text: str
         emotion = "attentive"
         event_proposals: list[EventProposal] = []
+        awakening_rule = next((
+            item for item in context.knowledge
+            if item.subject_key == "veta.awakening" and item.epistemic_status == "confirmed"
+        ), None)
 
-        if contains_non_negated_phrase(
+        if (
+            npc_id == "veta"
+            and awakening_rule is not None
+            and self._contains_any(normalized, ("醒來", "喚醒", "結界破裂"))
+            and self._contains_any(normalized, ("世界", "居民", "還在", "消失", "存在"))
+        ):
+            intent_summary = "依已確認的世界規則回答維塔醒來的假設問題。"
+            text = awakening_rule.content.replace("維塔", "我")
+            emotion = "solemn"
+        elif contains_non_negated_phrase(
             normalized, ("任務", "委託", "幫忙", "需要我", "能做什麼")
         ):
             if visible_quests:
