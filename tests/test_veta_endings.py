@@ -17,6 +17,7 @@ from backend.generation.rule_based_planner import RuleBasedStoryPlanner
 from backend.orchestration.game_orchestrator import GameOrchestrator, NpcUnavailableError
 from backend.orchestration.demo_story_director import match_typed_story_dialogue
 from backend.schemas.game_state import GameState, PlayerState, StoryPhase
+from backend.schemas.player_view import project_navigation
 from backend.schemas.player_action import PlayerAction
 from backend.schemas.api_response import DeltaPayload, NarrativeAIResponse
 from backend.schemas.story import DialogueLine, SpeakerType, StoryProposal
@@ -75,6 +76,15 @@ def final_choices(state: GameState) -> set[str]:
         for choice in available_demo_story_choices(state)
         if choice.choice_id.startswith("choose_")
     }
+
+
+def test_final_question_objective_does_not_list_only_some_legal_options() -> None:
+    state = veta_state(relations={"vidalia": 60, "menmesvento": 60}, axis=0)
+    state.current_scene_id = "veta_source"
+    state.story_progress.node_id = "veta_final_choice"
+    assert len(available_demo_story_choices(state)) >= 4
+    objective = project_navigation(state).objective
+    assert "查看目前可選的結局與行動" in objective
 
 
 @pytest.mark.parametrize(
