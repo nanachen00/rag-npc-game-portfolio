@@ -49,6 +49,18 @@ def test_guardian_relation_line_starts_at_sixty() -> None:
     assert "維達利亞" in at and "門梅司文托" in at and "安德烈" in at
 
 
+@pytest.mark.parametrize("ending", ["醒來", "篡夢"])
+def test_guardian_lines_do_not_preserve_a_broken_barrier_or_claim_peace(ending) -> None:
+    text = ending_epilogue_text(ended(
+        ending, relations={"vidalia": 60, "andre": 60},
+    ))
+
+    assert "曾在鳴霖共度的時光" in text
+    assert "追查裂隙與世界真相" in text
+    assert "屏障邊巡查" not in text
+    assert "千年的寧靜" not in text
+
+
 def test_dust_return_skips_relation_lines_because_the_player_is_erased() -> None:
     text = ending_epilogue_text(
         ended("塵歸", completed=["border_ignore"], relations={"vidalia": 80, "menmesvento": 80})

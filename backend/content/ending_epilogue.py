@@ -89,9 +89,9 @@ def _world_fragments(state: GameState) -> list[str]:
 # 角色不會記得主角，所以塵歸不加這幾句。
 RELATION_EPILOGUE_THRESHOLD = 60
 _RELATION_EPILOGUES = (
-    ("vidalia", "維達利亞把與你共度的時光，收進了鳴霖千年的寧靜裡。"),
+    ("vidalia", "維達利亞記得你們曾在鳴霖共度的時光。"),
     ("menmesvento", "門梅司文托記得，曾有一位外來者願意聽他把關於死亡的話說完。"),
-    ("andre", "安德烈仍在屏障邊巡查，偶爾會提起那位陪他一起追查真相的外來者。"),
+    ("andre", "安德烈記得你們一起追查裂隙與世界真相的日子。"),
 )
 
 
