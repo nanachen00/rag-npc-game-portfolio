@@ -85,6 +85,8 @@ def test_final_question_objective_does_not_list_only_some_legal_options() -> Non
     assert len(available_demo_story_choices(state)) >= 4
     objective = project_navigation(state).objective
     assert "查看目前可選的結局與行動" in objective
+    state.story_phase = StoryPhase.USURP_COUNTDOWN
+    assert "查看目前可選的結局與行動" in project_navigation(state).objective
 
 
 @pytest.mark.parametrize(

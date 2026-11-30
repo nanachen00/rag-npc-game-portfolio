@@ -60,7 +60,7 @@ def project_navigation(state: GameState) -> PlayerNavigationView:
     elif state.story_progress.node_id == "minglin_council":
         objective = "下一步：與維達利亞交談。"
     elif state.current_scene_id == "veta_source" and state.story_progress.node_id == "veta_final_choice":
-        objective = "下一步：回答維塔的最後一題。走近她查看目前可選的結局與行動。"
+        objective = "下一步：面對維塔，查看目前可選的結局與行動。"
     elif decisions:
         name = CHARACTER_PROFILES[decisions[0].target_npc_id].name
         objective = f"下一步：走近{name}，在交談選項做出邊境決定。"
