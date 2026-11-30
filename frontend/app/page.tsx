@@ -79,6 +79,7 @@ type SpeechRecognitionConstructor = new () => BrowserSpeechRecognition;
 
 const conversationKey = (id: string) => `vidalia-conversation:${id}`;
 const CONVERSATION_FORMAT_VERSION = 3;
+const CONTROLS_GUIDE_SEEN_KEY = "rag-npc-game-controls-guide-seen-v1";
 const legacyInvalidNpcDialogue = [
   "一般日常對話交流，數值與狀態無顯著偏向",
   "這卷古籍記錄了生死輪迴的奧秘",
@@ -211,7 +212,6 @@ function createCharacterUtterance(
 
 export default function Home() {
   const [introOpen, setIntroOpen] = useState(true);
-  const closeIntro = useCallback(() => setIntroOpen(false), []);
   const [profiles, setProfiles] = useState<Record<NpcId, CharacterProfile>>({
     vidalia: previewProfile, andre: previewAndreProfile, menmesvento: previewMenmesventoProfile,
     dasso: previewDassoProfile, seth: previewSethProfile, syra: previewSyraProfile,
@@ -236,6 +236,7 @@ export default function Home() {
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
   const [helpOpen, setHelpOpen] = useState(false);
+  const [firstTimeGuide, setFirstTimeGuide] = useState(false);
   const [worldMapOpen, setWorldMapOpen] = useState(false);
   const [journalOpen, setJournalOpen] = useState(false);
   const [notice, setNotice] = useState("");
@@ -260,6 +261,19 @@ export default function Home() {
   const pendingApproach = useRef<string | null>(null);
   const sceneMusic = getSceneMusic(scene.scene_id);
   const music = useSceneMusic(sceneMusic.src, speaking ? 0.07 : dialogueOpen ? 0.11 : 0.2);
+
+  const closeIntro = useCallback(() => {
+    setIntroOpen(false);
+    let guideWasSeen = false;
+    try {
+      guideWasSeen = window.localStorage.getItem(CONTROLS_GUIDE_SEEN_KEY) === "1";
+    } catch { /* Show the guide when browser storage is unavailable. */ }
+    if (!guideWasSeen) {
+      setFirstTimeGuide(true);
+      setHelpOpen(true);
+    }
+  }, []);
+
   const alanHud = gameState?.alan_hud;
   const lastAlanEventRef = useRef<string | null>(null);
   const storyNode = gameState?.story_progress.node_id ?? "minglin_arrival";
@@ -410,12 +424,19 @@ export default function Home() {
       }
       if (event.target instanceof HTMLElement && event.target.closest("input,textarea,[contenteditable=true]")) return;
       if (event.repeat) return;
+      if (introOpen) return;
+      if (event.code === "KeyH") {
+        setHelpOpen(true);
+        setDialogueOpen(false);
+        setWorldMapOpen(false);
+        setJournalOpen(false);
+      }
       if (event.code === "KeyM") { setWorldMapOpen(value => !value); setDialogueOpen(false); setJournalOpen(false); }
       if (event.code === "KeyJ") { setJournalOpen(value => !value); setDialogueOpen(false); setWorldMapOpen(false); }
     }
     window.addEventListener("keydown", handleEscape);
     return () => window.removeEventListener("keydown", handleEscape);
-  }, []);
+  }, [introOpen]);
 
   async function initialize(id: string) {
     setSessionId(id);
@@ -845,7 +866,7 @@ export default function Home() {
           <button type="button" onClick={() => zoomMap({ kind: "step", amount: -MAP_ZOOM_STEP })} disabled={!ready || mapZoom <= MIN_MAP_ZOOM} aria-label="縮小地圖" title="縮小地圖">−</button>
         </div>
 
-        {!dialogueOpen && <div className="exploration-status"><p>{navigation?.objective ?? (minglinOpeningAndre ? "先與安德烈交談。" : "走近維達利亞，開始調查。")}</p><small>{notice || "WASD／點地面移動 · E 互動 · M 地圖 · J 手記 · 滾輪縮放"}</small></div>}
+        {!dialogueOpen && <div className="exploration-status"><p>{navigation?.objective ?? (minglinOpeningAndre ? "先與安德烈交談。" : "走近維達利亞，開始調查。")}</p><small>{notice || "WASD／點地面移動 · E 互動 · M 地圖 · J 手記與道具 · H 說明 · 滾輪縮放"}</small></div>}
 
         {ready && error && !dialogueOpen && <div className="game-error-banner" role="alert">
           <p>{error}</p>
@@ -921,9 +942,16 @@ export default function Home() {
           <div className="game-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setHelpOpen(false); }}>
             <section className="game-overlay-card help-card" role="dialog" aria-modal="true" aria-label="操作說明">
               <button type="button" className="overlay-close" onClick={() => setHelpOpen(false)} aria-label="關閉說明">✕</button>
-              <span className="overlay-rune">✧</span><h2>旅人指南</h2>
-              <dl><div><dt>移動</dt><dd>左鍵點道路，或使用 WASD／方向鍵。角色會朝移動方向轉身。</dd></div><div><dt>旅途地圖</dt><dd>點左上角地圖可查看鳴霖、流塵谷、烈燚原及路線；青色光點標示目前場景。前往各地仍依劇情選項。</dd></div><div><dt>縮放</dt><dd>滑鼠滾輪、右側 ＋／－，或手機雙指縮放。點倍率可恢復全景。</dd></div><div><dt>轉身</dt><dd>右鍵點想面對的方向，或按 Q／R 原地轉身；手機可用 ↶／↷。</dd></div><div><dt>交談</dt><dd>開場在鳴霖先與安德烈交談；沿前方道路走到議會庭後，維達利亞才會出現。完成她的對話後，才會開放命脈之泉與符石林。</dd></div><div><dt>音樂</dt><dd>右上角可播放或關閉背景音樂。</dd></div><div><dt>返回</dt><dd>按 Esc 關閉對話、地圖與說明。</dd></div></dl>
-              <div className="overlay-actions"><button type="button" className="secondary-button" onClick={() => { setHelpOpen(false); setIntroOpen(true); }}>重看序章</button><button type="button" onClick={() => setHelpOpen(false)}>繼續探索</button></div>
+              <span className="overlay-rune">✧</span><h2>{firstTimeGuide ? "第一次遊玩・操作指南" : "旅人指南"}</h2>
+              {firstTimeGuide && <p className="first-guide-note">先熟悉操作，再開始探索；看過後可按 H 或「?」重看。</p>}
+              <dl><div><dt>移動</dt><dd>左鍵點道路，或使用 WASD／方向鍵；手機可用畫面上的方向按鈕。</dd></div><div><dt>互動</dt><dd>靠近人物或地標後按 E，或點畫面出現的互動提示。</dd></div><div><dt>旅途地圖</dt><dd>點左上角地圖或按 M 查看各地與可走路線；青色光點是目前位置，目的地依劇情逐步開放。</dd></div><div><dt>手記道具</dt><dd>按 J 或點右上「手記」查看調查線索與背包。道具可使用時，會在道具旁出現「使用」按鈕；使用結果會記入手記。</dd></div><div><dt>縮放</dt><dd>滑鼠滾輪或右側 ＋／－；手機可雙指縮放。點倍率可恢復全景。</dd></div><div><dt>轉身</dt><dd>右鍵點想面對的方向，或按 Q／R 原地轉身；手機可用 ↶／↷。</dd></div><div><dt>音樂</dt><dd>右上角按鈕可播放或關閉背景音樂。</dd></div><div><dt>說明</dt><dd>按 H 或點任務框內的「?」可重看本指南；按 Esc 關閉目前視窗。</dd></div></dl>
+              <div className="overlay-actions"><button type="button" className="secondary-button" onClick={() => { setHelpOpen(false); setIntroOpen(true); }}>重看序章</button><button type="button" onClick={() => {
+                if (firstTimeGuide) {
+                  try { window.localStorage.setItem(CONTROLS_GUIDE_SEEN_KEY, "1"); } catch { /* The in-game help button remains available. */ }
+                  setFirstTimeGuide(false);
+                }
+                setHelpOpen(false);
+              }}>{firstTimeGuide ? "開始探索" : "繼續探索"}</button></div>
             </section>
           </div>
         )}

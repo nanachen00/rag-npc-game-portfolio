@@ -103,24 +103,6 @@
   animation: copy-in 720ms 280ms ease-out both;
 }
 
-.guide {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px 24px;
-  margin-top: 20px;
-  color: #d6c9a8;
-  font-size: 12px;
-  letter-spacing: .07em;
-  animation: copy-in 720ms 360ms ease-out both;
-}
-
-.guide kbd {
-  margin-right: 5px;
-  border-color: #d7bd7b;
-  color: #f4dfaa;
-  background: #111b15b8;
-}
-
 .controls {
   display: flex;
   align-items: center;
@@ -241,7 +223,6 @@
 
   .content h1 { font-size: clamp(34px, 11vw, 48px); }
   .body { margin-top: 17px; font-size: 14px; line-height: 1.8; }
-  .guide { gap: 8px 13px; margin-top: 15px; font-size: 10px; }
   .controls { margin-top: 22px; justify-content: space-between; gap: 12px; }
   .next { min-width: 110px; padding: 9px 12px; font-size: 12px; }
   .dots button { width: 25px; }
@@ -254,7 +235,6 @@
   .eyebrow,
   .content h1,
   .body,
-  .guide,
   .controls {
     animation: none;
   }

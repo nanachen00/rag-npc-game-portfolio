@@ -8,23 +8,23 @@ const SLIDE_DURATION_MS = 5000;
 
 const slides = [
   {
-    eyebrow: "序章 · 邊境之地",
-    title: "失衡以前",
-    body: "森林、烈焰與風沙曾依循古老秩序共存。不同族群守著各自的領地，也守著不願對外人說明的記憶。",
+    eyebrow: "序章 · 屏障裂隙",
+    title: "來歷不明的旅人",
+    body: "你身上留著屏障裂隙的異常痕跡。來到鳴霖後，發現裂隙正在擴大，命脈之泉與各地也接連出現異象。",
     image: "/game/forest-eye-backdrop.png",
-    alt: "薄霧籠罩的古老森林",
+    alt: "薄霧籠罩、出現異象的古老森林",
   },
   {
-    eyebrow: "序章 · 異象",
-    title: "沉默的命脈",
-    body: "近來，命脈之泉停止回應，符石與地脈也陸續出現異象。沒有人能確定，這些徵兆是否來自同一個原因。",
+    eyebrow: "序章 · 踏上調查",
+    title: "追查異象與自身來歷",
+    body: "跟著安德烈調查，與維達利亞及各地人物交談、走訪場景、收集線索。你的選擇會影響彼此關係，也會決定這個世界的未來。",
     image: "/game/scenes/minglin-life-spring-v1.png",
     alt: "森林深處出現異象的命脈之泉",
   },
   {
-    eyebrow: "序章 · 旅人",
-    title: "你的調查，從鳴霖開始",
-    body: "你會先在鳴霖林間醒來，遇見正在調查地脈的安德烈。和他交談後沿著前方道路走，維達利亞才會在議會庭現身。",
+    eyebrow: "序章 · 從鳴霖開始",
+    title: "先與安德烈交談",
+    body: "和安德烈交談後，沿前方道路走向議會庭，再與維達利亞會面。按下「開始探索」後，第一次遊玩會先看到操作指南。",
     image: "/game/forest-council.png",
     alt: "鳴霖古林中的議會庭",
   },
@@ -48,9 +48,10 @@ export default function StoryIntro({ onComplete }: Props) {
   }, [isLast, onComplete]);
 
   useEffect(() => {
+    if (isLast) return;
     const timer = window.setTimeout(advance, SLIDE_DURATION_MS);
     return () => window.clearTimeout(timer);
-  }, [advance]);
+  }, [advance, isLast]);
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
@@ -97,14 +98,6 @@ export default function StoryIntro({ onComplete }: Props) {
         <h1>{slide.title}</h1>
         <p className={styles.body}>{slide.body}</p>
 
-        {isLast && (
-          <div className={styles.guide} aria-label="遊玩方式">
-            <span><kbd>E</kbd> 交談調查</span>
-            <span><kbd>M</kbd> 查看路線</span>
-            <span><kbd>J</kbd> 回顧線索</span>
-          </div>
-        )}
-
         <div className={styles.controls}>
           <nav className={styles.dots} aria-label="序章頁面">
             {slides.map((item, index) => (
@@ -119,7 +112,7 @@ export default function StoryIntro({ onComplete }: Props) {
             ))}
           </nav>
           <button type="button" className={styles.next} onClick={advance}>
-            {isLast ? "醒在鳴霖" : "下一幕"}<span aria-hidden="true"> →</span>
+            {isLast ? "開始探索" : "下一幕"}<span aria-hidden="true"> →</span>
           </button>
         </div>
       </div>
@@ -127,7 +120,7 @@ export default function StoryIntro({ onComplete }: Props) {
       <div className={styles.timeline} aria-hidden="true">
         <span key={activeIndex} />
       </div>
-      <p className={styles.hint}>點擊畫面前進 · 約 15 秒</p>
+      <p className={styles.hint}>{isLast ? "按「開始探索」進入遊戲" : "點擊畫面前進 · 序章約 10 秒"}</p>
     </section>
   );
 }
