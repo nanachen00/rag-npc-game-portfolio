@@ -665,6 +665,16 @@ DEMO_STORY_CHOICES: tuple[DemoStoryChoiceDefinition, ...] = (
         special_scene_transition=True,
         rule_event_id="Truth_B", reveal_clue_ids=("truth_b_invasion_record",),
     ),
+    _choice(
+        "follow_syra_to_invasion_archive", "memory_truth_a", "liuchen_valley",
+        "跟隨希拉查閱入侵紀錄", "我跟隨來找我的希拉，到記憶圖書館查千年前的入侵紀錄。",
+        "希拉帶你走進記憶圖書館底層。你親眼看見千年前入侵者的紀錄：他們後頸的接縫與你的一樣。",
+        "memory_truth_ab", "兩份相合的真相",
+        action_mode=ActionMode.MOVEMENT, destination_scene_id="memory_library",
+        unlock_scene_ids=("memory_library",), special_scene_transition=True,
+        phase_turns_min=15, rule_event_id="Truth_B",
+        reveal_clue_ids=("truth_b_invasion_record",),
+    ),
     # Old saves may already be at this node in the library. Let them finish
     # without re-awarding Truth A or changing the established scene history.
     _choice(
@@ -692,12 +702,28 @@ DEMO_STORY_CHOICES: tuple[DemoStoryChoiceDefinition, ...] = (
         speaker_npc_id="alan",
     ),
     _choice(
+        "question_alan_after_interference", "memory_truth_ab", "memory_library",
+        "追問通訊裡的外界對話", "我聽見外界談到永生技術與資料回傳，現在追問艾倫。",
+        "通訊雜音裡傳出外界對永生技術與資料回傳的討論。艾倫無法再掩飾：外界的技術神權評議會正藉由你與這個世界的連線接近維塔。",
+        "memory_truths_complete", "真相三：夢境之外",
+        phase_turns_min=20, rule_event_id="Truth_C",
+        reveal_clue_ids=("truth_c_alan_transmission",), narrate_response=True,
+    ),
+    _choice(
         "contact_alan_observer", "memory_truth_ab", "liuchen_valley",
         "向艾倫追問外界通訊", "我在流塵谷向艾倫追問那份入侵紀錄與自己的來歷。",
         "通訊中的艾倫承認：外界的技術神權評議會把維塔維持的世界當成可長期保存意識的資料系統，而你的進入重新啟動了被壓住的因果衝突。",
         "memory_truths_complete", "真相三：夢境之外",
         rule_event_id="Truth_C", reveal_clue_ids=("truth_c_alan_transmission",),
         speaker_npc_id="alan",
+    ),
+    _choice(
+        "question_alan_after_interference", "memory_truth_ab", "liuchen_valley",
+        "追問通訊裡的外界對話", "我在流塵谷聽見外界談到永生技術與資料回傳，現在追問艾倫。",
+        "流塵谷的通訊突然串入外界對永生技術與資料回傳的討論。你追問艾倫，他無法再掩飾評議會藉這條連線接近維塔的目的。",
+        "memory_truths_complete", "真相三：夢境之外",
+        phase_turns_min=20, rule_event_id="Truth_C",
+        reveal_clue_ids=("truth_c_alan_transmission",), narrate_response=True,
     ),
     _choice(
         "seek_menmesvento_after_truths", "memory_truths_complete", "memory_library",

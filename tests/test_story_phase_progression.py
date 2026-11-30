@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.main import create_app
+from backend.content.demo_story import available_demo_story_choices
 from backend.rules.scene_rules import SceneRules
 from backend.schemas.game_state import GameState, StoryPhase
 
@@ -171,4 +172,53 @@ def test_second_truth_a_routes_continue_to_an_ending(tmp_path, route: str) -> No
             _submit(client, state.session_id, choice_id)
         ended = client.portal.call(app.state.game_orchestrator.get_state, state.session_id)
         assert ended.truth_level == 3
+        assert ended.final_ending == "長眠"
+
+
+@pytest.mark.parametrize(
+    ("route", "threshold", "node", "scene", "truth_level", "next_choice"),
+    [
+        ("follow_syra_to_invasion_archive", 15, "memory_truth_a", "liuchen_valley", 1, "contact_alan_observer"),
+        ("question_alan_after_interference", 20, "memory_truth_ab", "memory_library", 2, None),
+        ("question_alan_after_interference", 20, "memory_truth_ab", "liuchen_valley", 2, None),
+    ],
+)
+def test_timed_truth_routes_keep_the_main_story_playable(
+    tmp_path, route: str, threshold: int, node: str, scene: str,
+    truth_level: int, next_choice: str | None,
+) -> None:
+    app = create_app(f"sqlite+aiosqlite:///{tmp_path / 'timed-truth.db'}")
+    state = GameState(
+        session_id="timed-truth", story_phase=StoryPhase.ACT3_FREEDOM,
+        current_scene_id=scene, phase_turns=threshold - 1,
+        truth_level=truth_level,
+    )
+    state.story_progress.node_id = node
+    state.story_progress.unlocked_scene_ids.extend(["liuchen_valley", "memory_library"])
+    state.flags["truth_a_unlocked"] = True
+    state.flags["truth_b_unlocked"] = truth_level == 2
+    assert route not in {choice.choice_id for choice in available_demo_story_choices(state)}
+    state.phase_turns = threshold
+
+    with TestClient(app) as client:
+        client.portal.call(app.state.game_orchestrator._repository.create_or_get_session, state)
+        choices = client.get("/api/game/timed-truth/choices").json()
+        assert route in {choice["choice_id"] for choice in choices}
+        assert ("inspect_invasion_archive" if truth_level == 1 else "contact_alan_observer") in {
+            choice["choice_id"] for choice in choices
+        }
+        _submit(client, state.session_id, route)
+        if next_choice:
+            _submit(client, state.session_id, next_choice)
+        after_truths = client.portal.call(app.state.game_orchestrator.get_state, state.session_id)
+        assert after_truths.truth_level == 3
+        assert after_truths.story_progress.node_id == "memory_truths_complete"
+
+        for choice_id in (
+            "seek_menmesvento_after_truths", "decline_dust_return_token",
+            "return_to_minglin_for_veta", "enter_veta_source",
+            "veta_q1_each_life", "veta_q2_remember", "choose_long_sleep",
+        ):
+            _submit(client, state.session_id, choice_id)
+        ended = client.portal.call(app.state.game_orchestrator.get_state, state.session_id)
         assert ended.final_ending == "長眠"

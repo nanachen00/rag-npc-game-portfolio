@@ -308,7 +308,7 @@ export default function Home() {
   );
   const visibleChoices = (activeLandmark || (activeNpcId === "vidalia" && scene.scene_id === "minglin")
     ? uniqueChoices : uniqueChoices.slice(0, 4)
-  ).filter(choice => choice.choice_id !== "meet_andre" && choice.choice_id !== "meet_vidalia");
+  );
   const reportChoice = playerChoices.find(choice => choice.choice_id === "review_demo_findings");
   const itemUseChoices = Object.fromEntries(
     playerChoices.filter(choice => choice.item_use_id).map(choice => [choice.item_use_id as string, choice]),
@@ -465,6 +465,7 @@ export default function Home() {
       setGenerationMode(capabilities.generation_mode);
       setPlayerChoices(await requestJson<PlayerChoice[]>(`/api/game/${id}/choices`));
       setGameState(state);
+      if (state.turn_count > 0) setIntroOpen(false);
       const openingProfile = state.current_scene_id === "fissure" ||
         (state.current_scene_id === "minglin" && ["minglin_arrival", "minglin_path_open"].includes(state.story_progress.node_id))
         ? andre : character;
@@ -734,7 +735,7 @@ export default function Home() {
         pendingActionRef.current = null;
         setError(cause.message);
       } else if (cause instanceof ApiRequestError && cause.code === "STORY_GENERATION_UNAVAILABLE") {
-        setError("角色暫時無法回應，這次行動尚未完成。請稍後再試。");
+        setError("角色暫時無法回應，這次對話尚未記錄。你可以先選畫面上的固定行動繼續劇情。");
       } else {
         if (cause instanceof ApiRequestError && cause.code === "ACTION_ID_CONFLICT") {
           pendingActionRef.current = null;

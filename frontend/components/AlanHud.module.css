@@ -73,6 +73,7 @@
 
 @media (max-width: 640px) {
   .hud { top: 120px; right: 10px; width: min(235px, calc(100vw - 20px)); padding: 9px 11px; }
+  .hud:not(.compactAvailable), .compactAvailable.expanded { top: 160px; }
   .hud p { margin-top: 6px; font-size: 10px; }
   .meter { margin: 7px 0 5px; }
 }
