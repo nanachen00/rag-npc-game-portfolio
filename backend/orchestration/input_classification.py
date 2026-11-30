@@ -118,7 +118,7 @@ def explicitly_requests_authored_event(choice_id: str, text: str) -> bool:
             "不會替長老會奪取", "不会替长老会夺取", "不願替長老會奪取", "不愿替长老会夺取",
             "拒絕協助長老會奪取", "拒绝协助长老会夺取", "不會幫長老會奪取", "不会帮长老会夺取",
             "不會替你奪取", "不会替你夺取",
-        ) and mentions("維塔", "维塔", "她的力量")
+        ) and mentions("維塔", "维塔", "他的力量", "牠的力量", "她的力量")
     # 階段二邊境抉擇（E2-3）：只在對塞特明確表態時才交給敘事 AI 複查。
     if choice_id == "border_help_both":
         # This choice gives both people help and awards items. A promise to
