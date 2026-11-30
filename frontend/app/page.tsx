@@ -282,7 +282,11 @@ export default function Home() {
     ? ["andre", "vidalia"]
     : [...Object.keys(profiles)] as NpcId[];
   const interactiveNpcIds: NpcId[] = scene.scene_id === "minglin"
-    ? (minglinOpeningAndre ? ["andre"] : storyNode === "veta_route_ready" ? ["vidalia", "andre"] : ["vidalia"])
+    ? (minglinOpeningAndre
+      ? ["andre"]
+      : ["minglin_council", "minglin_orientation"].includes(storyNode)
+        ? ["vidalia"]
+        : ["andre", "vidalia"])
     : visibleNpcIds;
   const forwardChoice = playerChoices.find(choice => choice.choice_id === "walk_to_council");
   const primaryNpc = gameState?.world_scene.npc_id ?? gameState?.world_scene.npc_interactions?.[0]?.npc_id;
@@ -305,8 +309,9 @@ export default function Home() {
   const uniqueChoices = candidateChoices.filter((choice, index) =>
     candidateChoices.findIndex(other => other.choice_id === choice.choice_id) === index
   );
-  const visibleChoices = activeLandmark || (activeNpcId === "vidalia" && scene.scene_id === "minglin")
-    ? uniqueChoices : uniqueChoices.slice(0, 4);
+  const visibleChoices = (activeLandmark || (activeNpcId === "vidalia" && scene.scene_id === "minglin")
+    ? uniqueChoices : uniqueChoices.slice(0, 4)
+  ).filter(choice => choice.choice_id !== "meet_andre" && choice.choice_id !== "meet_vidalia");
   const reportChoice = playerChoices.find(choice => choice.choice_id === "review_demo_findings");
   const itemUseChoices = Object.fromEntries(
     playerChoices.filter(choice => choice.item_use_id).map(choice => [choice.item_use_id as string, choice]),
@@ -668,12 +673,6 @@ export default function Home() {
       });
       pendingActionRef.current = null;
       setGameState(turn.state);
-      if (turn.state.story_progress.node_id === "minglin_path_open") {
-        setDialogueOpen(false);
-        setActiveLandmark(false);
-        setNearTarget(null);
-        setNotice("安德烈要你沿著前方道路往前走。走到議會庭，維達利亞才會出現。");
-      }
       setTrackedChoice(null);
       const count = turn.state.story_progress.findings?.length ?? 0;
       setNotice(
@@ -681,6 +680,8 @@ export default function Home() {
           ? `遊戲完成：${turn.state.final_ending ?? turn.state.story_progress.chapter_title}`
           : turn.state.game_status === "game_over"
             ? `旅程結束：${turn.state.story_progress.chapter_title}`
+          : turn.state.story_progress.node_id === "minglin_path_open"
+            ? "安德烈要你沿著前方道路往前走。"
           : count > findings.length
             ? `新的調查已記錄。按 J 查看 ${count} 項紀錄。`
             : `故事進度：${turn.state.story_progress.chapter_title}`,
@@ -854,9 +855,9 @@ export default function Home() {
           <button type="button" className="restart-button" onClick={() => setRestartConfirm(true)} disabled={busy} aria-label="重新開始遊戲" title="重新開始">↺</button>
         </aside>
 
-        {!dialogueOpen && nearTarget && (
+        {!dialogueOpen && nearTarget === "landmark" && (
           <button type="button" className="near-prompt" onClick={interactWithTarget}>
-            <kbd>E</kbd> {nearTarget === "landmark" ? gameState?.world_scene.interaction_label ?? "調查地標" : `與${profiles[nearTarget].name}交談`}
+            <kbd>E</kbd> {gameState?.world_scene.interaction_label ?? "調查地標"}
           </button>
         )}
 
@@ -944,7 +945,7 @@ export default function Home() {
               <button type="button" className="overlay-close" onClick={() => setHelpOpen(false)} aria-label="關閉說明">✕</button>
               <span className="overlay-rune">✧</span><h2>{firstTimeGuide ? "第一次遊玩・操作指南" : "旅人指南"}</h2>
               {firstTimeGuide && <p className="first-guide-note">先熟悉操作，再開始探索；看過後可按 H 或「?」重看。</p>}
-              <dl><div><dt>移動</dt><dd>左鍵點道路，或使用 WASD／方向鍵；手機可用畫面上的方向按鈕。</dd></div><div><dt>互動</dt><dd>靠近人物或地標後按 E，或點畫面出現的互動提示。</dd></div><div><dt>旅途地圖</dt><dd>點左上角地圖或按 M 查看各地與可走路線；青色光點是目前位置，目的地依劇情逐步開放。</dd></div><div><dt>手記道具</dt><dd>按 J 或點右上「手記」查看調查線索與背包。道具可使用時，會在道具旁出現「使用」按鈕；使用結果會記入手記。</dd></div><div><dt>縮放</dt><dd>滑鼠滾輪或右側 ＋／－；手機可雙指縮放。點倍率可恢復全景。</dd></div><div><dt>轉身</dt><dd>右鍵點想面對的方向，或按 Q／R 原地轉身；手機可用 ↶／↷。</dd></div><div><dt>音樂</dt><dd>右上角按鈕可播放或關閉背景音樂。</dd></div><div><dt>說明</dt><dd>按 H 或點任務框內的「?」可重看本指南；按 Esc 關閉目前視窗。</dd></div></dl>
+              <dl><div><dt>移動</dt><dd>左鍵點道路，或使用 WASD／方向鍵；手機可用畫面上的方向按鈕。</dd></div><div><dt>互動</dt><dd>點人物會自動走近並開啟對話；點地標可調查，靠近後也可按 E 互動。</dd></div><div><dt>旅途地圖</dt><dd>點左上角地圖或按 M 查看各地與可走路線；青色光點是目前位置，目的地依劇情逐步開放。</dd></div><div><dt>手記道具</dt><dd>按 J 或點右上「手記」查看調查線索與背包。道具可使用時，會在道具旁出現「使用」按鈕；使用結果會記入手記。</dd></div><div><dt>縮放</dt><dd>滑鼠滾輪或右側 ＋／－；手機可雙指縮放。點倍率可恢復全景。</dd></div><div><dt>轉身</dt><dd>右鍵點想面對的方向，或按 Q／R 原地轉身；手機可用 ↶／↷。</dd></div><div><dt>音樂</dt><dd>右上角按鈕可播放或關閉背景音樂。</dd></div><div><dt>說明</dt><dd>按 H 或點任務框內的「?」可重看本指南；按 Esc 關閉目前視窗。</dd></div></dl>
               <div className="overlay-actions"><button type="button" className="secondary-button" onClick={() => { setHelpOpen(false); setIntroOpen(true); }}>重看序章</button><button type="button" onClick={() => {
                 if (firstTimeGuide) {
                   try { window.localStorage.setItem(CONTROLS_GUIDE_SEEN_KEY, "1"); } catch { /* The in-game help button remains available. */ }
