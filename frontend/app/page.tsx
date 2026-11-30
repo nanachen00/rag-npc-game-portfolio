@@ -603,10 +603,11 @@ export default function Home() {
     const text = input.trim();
     const pending = pendingActionRef.current;
     const retryingPending = pending?.text === text && pending.inputType === inputType && pending.expectedStateVersion === stateVersion;
+    const conversationNpcId = activeLandmark && scene.scene_id === "veta_source" ? "veta" : activeNpcId;
     void sendAction(
       text,
       inputType,
-      retryingPending ? pending.targetNpcId : activeNpcId,
+      retryingPending ? pending.targetNpcId : conversationNpcId,
       retryingPending ? pending.actionMode : "dialogue",
       retryingPending ? pending.destinationSceneId : null,
       retryingPending ? pending.storyChoiceId : null,
@@ -642,7 +643,7 @@ export default function Home() {
     setBusy(true);
     setError("");
     const messageNpcId: NpcId = isNpcId(targetNpcId) ? targetNpcId : activeNpcId;
-    const messageTarget: InteractionTarget = isNpcId(targetNpcId) ? targetNpcId : activeLandmark ? "landmark" : primaryTarget;
+    const messageTarget: InteractionTarget = activeLandmark ? "landmark" : isNpcId(targetNpcId) ? targetNpcId : primaryTarget;
     const playerLine: ChatMessage = { id: window.crypto.randomUUID(), speaker:"你", text, kind:"player", npcId:messageNpcId, targetId:messageTarget, sceneId:scene.scene_id };
     setMessages(current => [...current, playerLine]);
     const pending = pendingActionRef.current;
@@ -900,7 +901,7 @@ export default function Home() {
                 <div className="dialogue-history" aria-live="polite">
                   {visibleMessages.length === 0 && <p className="line-npc">{activeLandmark ? scene.description : profile.greeting}</p>}
                   {visibleMessages.map((message) => <p key={message.id} className={`line-${message.kind}`}><span>{message.speaker}：</span>{message.text}</p>)}
-                  {busy && ready && <p className="thinking">{activeLandmark ? "正在整理調查結果……" : `${profile.name}正在思索……`}</p>}
+                  {busy && ready && <p className="thinking">{activeLandmark ? scene.scene_id === "veta_source" ? "維塔正在思索……" : "正在整理調查結果……" : `${profile.name}正在思索……`}</p>}
                   <div ref={endRef} />
                 </div>
                 <p className="dialogue-next">{navigation?.objective}</p>
@@ -914,8 +915,8 @@ export default function Home() {
                   </div>
                 )}
                 {error && <p className="dialogue-error" role="alert">{error}</p>}
-                {!activeLandmark && <form className="dialogue-form" onSubmit={submit}>
-                  <label htmlFor="dialogue-input" className="sr-only">對{profile.name}說話</label>
+                {(!activeLandmark || scene.scene_id === "veta_source") && <form className="dialogue-form" onSubmit={submit}>
+                  <label htmlFor="dialogue-input" className="sr-only">對{activeLandmark ? "維塔" : profile.name}說話</label>
                   <input id="dialogue-input" value={input} onChange={(event) => { setInput(event.target.value); setInputType("text"); }} placeholder={ready ? (listening ? "正在聆聽……" : "說出你的想法……") : "等待後端連線……"} disabled={!ready || busy || listening} maxLength={2000} />
                   <button type="button" className={`voice-button ${listening ? "is-listening" : ""}`} onClick={toggleListening} disabled={!ready || busy || !voiceSupported} aria-label={listening ? "停止語音辨識" : "使用麥克風輸入"} title={voiceSupported ? "語音轉文字" : "瀏覽器不支援語音辨識"}>{listening ? "■" : "🎙"}</button>
                   <button type="button" className={`voice-button ${speaking ? "is-speaking" : ""}`} onClick={speakLastResponse} disabled={!ttsSupported || !lastNpcSpeech} aria-label={speaking ? "停止播放 NPC 回覆" : "播放 NPC 最近回覆"} title={speaking ? "停止播放" : "播放 NPC 最近回覆"}>{speaking ? "■" : "🔊"}</button>

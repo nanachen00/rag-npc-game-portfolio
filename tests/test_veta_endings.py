@@ -14,7 +14,7 @@ from backend.content.ending_epilogue import ending_epilogue_text
 from backend.database import create_async_session_factory, create_database_engine, create_schema
 from backend.database.repository import SqlAlchemyGameRepository
 from backend.generation.rule_based_planner import RuleBasedStoryPlanner
-from backend.orchestration.game_orchestrator import GameOrchestrator
+from backend.orchestration.game_orchestrator import GameOrchestrator, NpcUnavailableError
 from backend.schemas.game_state import GameState, PlayerState, StoryPhase
 from backend.schemas.player_action import PlayerAction
 from backend.schemas.api_response import DeltaPayload, NarrativeAIResponse
@@ -204,6 +204,30 @@ async def test_free_speech_at_veta_cannot_change_ending_scores(tmp_path) -> None
     assert stored.usurp == 0
     assert stored.npc_states["vidalia"].relation == 60
     assert stored.npc_states["menmesvento"].relation == 60
+
+
+@pytest.mark.asyncio
+async def test_veta_cannot_be_addressed_before_reaching_the_source(tmp_path) -> None:
+    state = veta_state(relations={"menmesvento": 40})
+    engine = create_database_engine(f"sqlite+aiosqlite:///{tmp_path / 'veta-presence.db'}")
+    await create_schema(engine)
+    repository = SqlAlchemyGameRepository(create_async_session_factory(engine))
+    await repository.create_or_get_session(state)
+    orchestrator = GameOrchestrator(repository, story_planner=RuleBasedStoryPlanner(None))
+    try:
+        with pytest.raises(NpcUnavailableError):
+            await orchestrator.process_turn(PlayerAction(
+                session_id=state.session_id,
+                action_id=uuid4(),
+                message="維塔，妳醒來後世界還會存在嗎？",
+                target_npc_id="veta",
+                expected_state_version=state.state_version,
+            ))
+        stored = await repository.get_state(state.session_id)
+        assert stored.state_version == state.state_version
+        assert stored.turn_count == state.turn_count
+    finally:
+        await engine.dispose()
 
 
 @pytest.mark.parametrize(

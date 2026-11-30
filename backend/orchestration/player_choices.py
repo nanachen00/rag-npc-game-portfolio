@@ -16,6 +16,10 @@ from backend.schemas.progression import PlayerQuestView
 def npc_available_in_state(npc_id: str, state: GameState) -> bool:
     """Apply story-gated presence on top of the scene's canonical NPC list."""
 
+    # Veta is drawn as the authored spring-source landmark, not a map NPC.
+    # She can still answer the player there, but cannot speak from other scenes.
+    if npc_id == "veta":
+        return state.current_scene_id == "veta_source"
     if not npc_is_present(npc_id, state.current_scene_id):
         return False
     if state.current_scene_id == "minglin":
