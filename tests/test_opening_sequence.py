@@ -128,3 +128,7 @@ def test_opening_allows_natural_dialogue_at_each_revealed_npc(tmp_path) -> None:
 
         state = submit("裂縫還在擴大，我想知道接下來能幫上什麼忙。", "vidalia", state)
         assert state["story_progress"]["node_id"] == "minglin_briefed"
+
+        state = submit("我想和你一起調查屏障裂隙。", "andre", state)
+        assert state["story_progress"]["node_id"] == "minglin_briefed"
+        assert state["turn_count"] == 5

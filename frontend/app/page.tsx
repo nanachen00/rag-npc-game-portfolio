@@ -278,11 +278,12 @@ export default function Home() {
   const lastAlanEventRef = useRef<string | null>(null);
   const storyNode = gameState?.story_progress.node_id ?? "minglin_arrival";
   const minglinOpeningAndre = scene.scene_id === "minglin" && ["minglin_arrival", "minglin_path_open"].includes(storyNode);
+  const minglinOpeningVidalia = scene.scene_id === "minglin" && ["minglin_council", "minglin_orientation"].includes(storyNode);
   const visibleNpcIds: NpcId[] = scene.scene_id === "minglin"
     ? ["andre", "vidalia"]
     : [...Object.keys(profiles)] as NpcId[];
   const interactiveNpcIds: NpcId[] = scene.scene_id === "minglin"
-    ? (minglinOpeningAndre ? ["andre"] : storyNode === "veta_route_ready" ? ["vidalia", "andre"] : ["vidalia"])
+    ? (minglinOpeningAndre ? ["andre"] : minglinOpeningVidalia ? ["vidalia"] : ["vidalia", "andre"])
     : visibleNpcIds;
   const forwardChoice = playerChoices.find(choice => choice.choice_id === "walk_to_council");
   const primaryNpc = gameState?.world_scene.npc_id ?? gameState?.world_scene.npc_interactions?.[0]?.npc_id;

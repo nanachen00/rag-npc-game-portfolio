@@ -21,7 +21,7 @@ def npc_available_in_state(npc_id: str, state: GameState) -> bool:
     if state.current_scene_id == "minglin":
         if state.story_progress.node_id in {"minglin_arrival", "minglin_path_open"}:
             return npc_id == "andre"
-        if state.story_progress.node_id in {"minglin_council", "minglin_orientation", "minglin_briefed"}:
+        if state.story_progress.node_id in {"minglin_council", "minglin_orientation"}:
             return npc_id == "vidalia"
     return True
 
