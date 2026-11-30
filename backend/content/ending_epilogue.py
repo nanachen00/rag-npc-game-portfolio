@@ -2,7 +2,7 @@
 
 These lines describe the two world-impact questions without changing ending
 eligibility, scores, or the fixed outcome of any of the five endings.
-規格 v3 尾聲另依邊境抉擇（E2-3）與守護者關係補一句；同樣不改結局與分數。
+規格 v3 尾聲另依邊境抉擇（E2-3）、主軸位置、篡奪值、長老協力與守護者關係各補一句；同樣不改結局與分數。
 """
 
 from backend.schemas.game_state import GameState
@@ -34,6 +34,37 @@ _BORDER_EPILOGUES = {
     "border_ignore": "你沒有介入邊境那兩人的處境；他們後來去了哪裡，沒有人知道。",
 }
 
+# 主軸在區間內的位置：同一個結局的語氣（規格 v3「世界影響」）。篡夢由外部組織奪權，不加。
+_AXIS_TONE_GUARD = "你一路選擇守護這個夢；世界帶著那份安穩走了下去。"
+_AXIS_TONE_WAKE = "你一路選擇面對真實；世界帶著那份清醒走了下去。"
+_AXIS_TONE_MIDDLE = "你始終在守護與清醒之間猶豫，這份遺憾也留在了結局裡。"
+
+# 篡奪值（未達 90）：世界殘留的傷痕與異象程度
+_USURP_SCAR_MILD = "世界邊緣仍留著被外力撕開的細小裂痕，偶爾還能看見不屬於夢境的光。"
+_USURP_SCAR_DEEP = "外界留下的裂痕始終沒有完全癒合；在某些夜裡，天空仍會閃過陌生的符號。"
+
+# 長老協力：長老會在尾聲的處境
+_ELDER_COOPERATION = "長老會曾與外界合作的事沒有被遺忘；議會內部從此多了一道難以抹去的裂痕。"
+
+
+def _world_fragments(state: GameState) -> list[str]:
+    fragments: list[str] = []
+    if state.final_ending != "篡夢":
+        if state.axis <= -20:
+            fragments.append(_AXIS_TONE_GUARD)
+        elif state.axis >= 20:
+            fragments.append(_AXIS_TONE_WAKE)
+        else:
+            fragments.append(_AXIS_TONE_MIDDLE)
+        if 75 <= state.usurp < 90:
+            fragments.append(_USURP_SCAR_DEEP)
+        elif 50 <= state.usurp < 75:
+            fragments.append(_USURP_SCAR_MILD)
+    if state.flags.get("elder_cooperation"):
+        fragments.append(_ELDER_COOPERATION)
+    return fragments
+
+
 # 守護者關係達 60（與新夢門檻相同）時各補一句。塵歸會讓主角從因果中消失，
 # 角色不會記得主角，所以塵歸不加這幾句。
 RELATION_EPILOGUE_THRESHOLD = 60
@@ -58,6 +89,7 @@ def ending_epilogue_text(state: GameState) -> str | None:
         _MEMORY_EPILOGUES.get(answers.get("answer_q2")),
         _TRIAL_EPILOGUES.get(answers.get("e2_2_outcome")),
         next((text for choice_id, text in _BORDER_EPILOGUES.items() if choice_id in completed), None),
+        *_world_fragments(state),
     ]
     if state.final_ending != "塵歸":
         fragments.extend(
