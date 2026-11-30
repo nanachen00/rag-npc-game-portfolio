@@ -778,7 +778,7 @@ DEMO_STORY_CHOICES: tuple[DemoStoryChoiceDefinition, ...] = (
     _choice(
         "veta_begin_usurp", "veta_final_choice", "veta_source",
         "讓評議會嘗試接管維塔", "我選擇讓技術神權評議會接管維塔的力量。",
-        "外界連線在泉底亮起，維塔察覺技術神權評議會正試圖奪走她的力量。警告已經出現；你仍能切斷連線。",
+        "外界連線在泉底亮起，維塔察覺技術神權評議會正試圖奪走自己的力量。警告已經出現；你仍能切斷連線。",
         "veta_usurp_warning", "篡夢警告",
         speaker_npc_id="veta", rule_event_id="VETA_FINAL_CONTROL",
         usurp_max=74, once_group="veta_usurp_attempt",
@@ -824,7 +824,7 @@ DEMO_STORY_CHOICES: tuple[DemoStoryChoiceDefinition, ...] = (
     _choice(
         "wait_during_usurp_countdown", "veta_final_choice", "veta_source",
         "質問艾倫與維塔", "我在世界崩解前質問艾倫與維塔，仍想知道還能做什麼。",
-        "艾倫的連線持續鎖定維塔；她提醒你，塵歸令若在手上，仍能切斷這條入侵通道。",
+        "艾倫的連線持續鎖定維塔；維塔提醒你，塵歸令若在手上，仍能切斷這條入侵通道。",
         "veta_final_choice", "篡夢倒數", speaker_npc_id="veta",
     ),
     _choice(
