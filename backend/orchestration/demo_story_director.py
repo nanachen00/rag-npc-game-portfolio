@@ -1,9 +1,11 @@
 """Turn validated fallback choices into ordinary story proposals."""
 
+import re
+
 from backend.content.characters import CHARACTER_PROFILES
 from backend.content.demo_story import DemoStoryChoiceDefinition, available_demo_story_choices, available_npc_dialogue_choices
 from backend.content.story_findings import finding_report
-from backend.orchestration.input_classification import normalize_authored_choice_text
+from backend.orchestration.input_classification import contains_non_negated_phrase, normalize_authored_choice_text
 from backend.schemas.game_state import GameState
 from backend.schemas.player_action import PlayerAction
 from backend.schemas.story import (
@@ -26,6 +28,40 @@ def match_typed_story_dialogue(action: PlayerAction, state: GameState) -> DemoSt
         return None
     text = normalize_authored_choice_text(action.message)
     choices = (*available_demo_story_choices(state), *available_npc_dialogue_choices(state, action.target_npc_id or ""))
+    if action.target_npc_id == "veta" and state.current_scene_id == "veta_source":
+        # Veta's authored questions are interaction buttons, but the player
+        # may speak the same visible answer. Only currently legal choices can
+        # pass through the normal resolver; free questions remain dialogue.
+        question_nodes = {"veta_question_one", "veta_question_two", "veta_final_choice"}
+        if state.story_progress.node_id in question_nodes:
+            if "?" in action.message or "？" in action.message:
+                return None
+            spoken = [
+                choice for choice in choices
+                if text in {
+                    normalize_authored_choice_text(choice.label),
+                    normalize_authored_choice_text(choice.message),
+                }
+            ]
+            if len(spoken) == 1:
+                return spoken[0]
+        if state.story_progress.node_id == "veta_final_choice" and re.search(
+            r"我(?:選擇|决定|決定|要|想選)|選擇|选择", action.message
+        ):
+            ending_phrases = {
+                "choose_long_sleep": ("長眠", "长眠"),
+                "choose_wake": ("醒來", "醒来", "喚醒維塔", "唤醒维塔"),
+                "choose_new_dream": ("新夢", "新梦"),
+                "choose_dust_return": ("塵歸", "尘归", "塵歸令", "尘归令"),
+                "choose_usurp": ("篡夢", "篡梦", "評議會奪權", "评议会夺权"),
+            }
+            matches = [
+                choice for choice in choices
+                if choice.choice_id in ending_phrases
+                and contains_non_negated_phrase(action.message, ending_phrases[choice.choice_id])
+            ]
+            if len(matches) == 1:
+                return matches[0]
     exact_choice = next((choice for choice in choices
                  if choice.action_mode == "dialogue"
                  and choice.target_npc_id == action.target_npc_id

@@ -15,6 +15,7 @@ from backend.database import create_async_session_factory, create_database_engin
 from backend.database.repository import SqlAlchemyGameRepository
 from backend.generation.rule_based_planner import RuleBasedStoryPlanner
 from backend.orchestration.game_orchestrator import GameOrchestrator, NpcUnavailableError
+from backend.orchestration.demo_story_director import match_typed_story_dialogue
 from backend.schemas.game_state import GameState, PlayerState, StoryPhase
 from backend.schemas.player_action import PlayerAction
 from backend.schemas.api_response import DeltaPayload, NarrativeAIResponse
@@ -74,6 +75,80 @@ def final_choices(state: GameState) -> set[str]:
         for choice in available_demo_story_choices(state)
         if choice.choice_id.startswith("choose_")
     }
+
+
+@pytest.mark.parametrize(
+    ("node_id", "message", "expected"),
+    [
+        ("veta_question_one", "生命因只有一次而珍貴", "veta_q1_each_life"),
+        ("veta_question_two", "記住痛苦，讓它成為見證", "veta_q2_remember"),
+        ("veta_final_choice", "我選擇新夢", "choose_new_dream"),
+        ("veta_final_choice", "我決定喚醒維塔", "choose_wake"),
+        ("veta_final_choice", "我選擇長眠和醒來", None),
+        ("veta_final_choice", "我選擇不要醒來", None),
+        ("veta_final_choice", "喚醒維塔？", None),
+        ("veta_final_choice", "維塔如果醒來會怎樣？", None),
+    ],
+)
+def test_veta_speech_only_matches_one_legal_authored_choice(node_id, message, expected) -> None:
+    state = veta_state(relations={"vidalia": 60, "menmesvento": 60}, axis=0)
+    state.current_scene_id = "veta_source"
+    state.story_progress.node_id = node_id
+    action = PlayerAction(
+        session_id=state.session_id,
+        action_id=uuid4(),
+        message=message,
+        action_mode="dialogue",
+        target_npc_id="veta",
+        expected_state_version=state.state_version,
+    )
+    matched = match_typed_story_dialogue(action, state)
+    assert (matched.choice_id if matched else None) == expected
+
+
+def test_veta_speech_cannot_unlock_unavailable_ending() -> None:
+    state = veta_state(relations={"menmesvento": 40}, axis=0)
+    state.current_scene_id = "veta_source"
+    state.story_progress.node_id = "veta_final_choice"
+    action = PlayerAction(
+        session_id=state.session_id,
+        action_id=uuid4(),
+        message="我選擇新夢",
+        action_mode="dialogue",
+        target_npc_id="veta",
+        expected_state_version=state.state_version,
+    )
+    assert match_typed_story_dialogue(action, state) is None
+
+
+@pytest.mark.asyncio
+async def test_spoken_veta_final_choice_uses_existing_ending_rules(tmp_path) -> None:
+    state = veta_state(relations={"vidalia": 60, "menmesvento": 60}, axis=0)
+    state.current_scene_id = "veta_source"
+    state.story_progress.node_id = "veta_question_one"
+    engine = create_database_engine(f"sqlite+aiosqlite:///{tmp_path / 'spoken-ending.db'}")
+    await create_schema(engine)
+    repository = SqlAlchemyGameRepository(create_async_session_factory(engine))
+    await repository.create_or_get_session(state)
+    orchestrator = GameOrchestrator(repository, story_planner=RuleBasedStoryPlanner(None))
+    try:
+        for message in ("生命因只有一次而珍貴", "記住痛苦，讓它成為見證", "我選擇新夢"):
+            current = await repository.get_state(state.session_id)
+            response = await orchestrator.process_turn(PlayerAction(
+                session_id=state.session_id,
+                action_id=uuid4(),
+                message=message,
+                action_mode="dialogue",
+                target_npc_id="veta",
+                expected_state_version=current.state_version,
+            ))
+        saved = await repository.get_state(state.session_id)
+        assert saved.game_status == "completed"
+        assert saved.final_ending == "新夢"
+        assert saved.axis == 0
+        assert response.state.final_ending == "新夢"
+    finally:
+        await engine.dispose()
 
 
 def test_burial_trial_outcome_changes_ending_tail_without_changing_scores() -> None:
