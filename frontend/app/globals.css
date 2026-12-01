@@ -196,6 +196,13 @@ kbd { display: inline-block; min-width: 21px; margin-right: 7px; padding: 1px 4p
 .overlay-close:hover { color: white; }
 .help-card { text-align: left; }
 .help-card .overlay-rune, .help-card h2 { display: block; text-align: center; }
+.current-guidance { padding: 14px 16px; border: 1px solid #b69a62; background: #1b2c22; }
+.current-guidance h3 { margin: 0 0 8px; color: #f1d494; font-size: 16px; font-weight: 500; }
+.current-guidance p { margin: 0 0 10px; font-size: 13px; }
+.current-guidance strong { color: #f1d494; font-size: 12px; }
+.current-guidance ul { margin: 6px 0 10px; padding-left: 20px; color: #f3e8ca; font-size: 13px; line-height: 1.7; }
+.current-guidance .guidance-how { margin-bottom: 10px; color: #cbcbb4; }
+.game-overlay-card .current-guidance button { padding: 6px 11px; font-size: 12px; }
 .help-card dl { margin: 18px 0 22px; }
 .help-card dl div { display: grid; grid-template-columns: 68px 1fr; gap: 10px; padding: 10px 0; border-top: 1px solid #9c844b70; }
 .help-card dt { color: #eacb85; font-size: 14px; }
@@ -278,6 +285,8 @@ kbd { display: inline-block; min-width: 21px; margin-right: 7px; padding: 1px 4p
 .exploration-status { position:absolute;z-index:2;bottom:24px;left:24px;max-width:min(610px,calc(100vw - 170px));padding:12px 17px;border-left:2px solid #b8a073;background:#101b19d9;pointer-events:none; }
 .exploration-status p { margin:0 0 5px;color:#e9dec5;font-size:14px;line-height:1.7; }
 .exploration-status small { color:#afa997;font-size:11px;line-height:1.6; }
+.exploration-status button { display:block;margin-top:9px;padding:5px 8px;border:1px solid #b8a073;background:#1b2a20;color:#f4dfad;font-size:12px;pointer-events:auto;cursor:pointer; }
+.exploration-status button:hover,.exploration-status button:focus-visible { border-color:#f1d494;color:#fff3cf; }
 .game-error-banner { position:absolute;z-index:7;top:19%;left:50%;width:min(520px,calc(100vw - 28px));padding:12px 15px;transform:translateX(-50%);border:1px solid #e3aa7e;background:#281b17f2;box-shadow:0 8px 24px #0009;color:#ffe6d2; }
 .game-error-banner p { margin:0 0 9px;font-size:13px;line-height:1.6; }
 .game-error-banner > div { display:flex;justify-content:flex-end;gap:8px; }
@@ -302,6 +311,7 @@ kbd { display: inline-block; min-width: 21px; margin-right: 7px; padding: 1px 4p
   .exploration-status { bottom:14px;left:10px;max-width:calc(100vw - 20px);padding:9px 11px; }
   .exploration-status p { font-size:11px; }
   .exploration-status small { font-size:9px; }
+  .exploration-status button { font-size:10px; }
   .touch-controls { bottom:120px; }
   .near-prompt { top:auto;bottom:125px;left:65%;font-size:11px; }
   .dialogue-panel.is-landmark .dialogue-main { padding:14px; }

@@ -77,8 +77,11 @@ def project_navigation(state: GameState) -> PlayerNavigationView:
     elif investigations:
         objective = "下一步：" + "／".join(c.label for c in investigations[:2]) + "。走近人物或地標按 E 查看選項。"
     elif routes:
-        names = "／".join(require_scene(scene_id).display_name for scene_id in routes)
-        objective = f"下一步：前往{names}，繼續調查。"
+        if {"minglin_life_spring", "minglin_rune_grove"}.issubset(routes):
+            objective = "下一步：前往命脈之泉查看泉水異常，或到符石林查符文；完成兩地調查後帶線索回議會。"
+        else:
+            names = "／".join(require_scene(scene_id).display_name for scene_id in routes)
+            objective = f"下一步：前往{names}，繼續調查。"
     else:
         labels = "／".join(choice.label for choice in choices[:2])
         objective = f"下一步：{labels}。" if labels else "走近人物或地標，查看目前可做的事。"

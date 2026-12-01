@@ -306,6 +306,10 @@ export default function Home() {
     candidateChoices.findIndex(other => other.choice_id === choice.choice_id) === index
   );
   const visibleChoices = uniqueChoices;
+  const guidedChoices = (playerChoices.some(choice => choice.story_choice_id)
+    ? playerChoices.filter(choice => choice.story_choice_id)
+    : playerChoices).slice(0, 3);
+  const hasTravelChoices = navigation?.scenes.some(place => place.travel_choice) ?? false;
   const reportChoice = playerChoices.find(choice => choice.choice_id === "review_demo_findings");
   const itemUseChoices = Object.fromEntries(
     playerChoices.filter(choice => choice.item_use_id).map(choice => [choice.item_use_id as string, choice]),
@@ -863,7 +867,7 @@ export default function Home() {
           <button type="button" onClick={() => zoomMap({ kind: "step", amount: -MAP_ZOOM_STEP })} disabled={!ready || mapZoom <= MIN_MAP_ZOOM} aria-label="縮小地圖" title="縮小地圖">−</button>
         </div>
 
-        {!dialogueOpen && <div className="exploration-status"><p>{navigation?.objective ?? (minglinOpeningAndre ? "先與安德烈交談。" : "走近維達利亞，開始調查。")}</p><small>{notice || "WASD／點地面移動 · E 互動 · M 地圖 · J 手記與道具 · H 說明 · 滾輪縮放"}</small></div>}
+        {!dialogueOpen && <div className="exploration-status"><p>{navigation?.objective ?? (minglinOpeningAndre ? "先與安德烈交談。" : "走近維達利亞，開始調查。")}</p><small>{notice || "WASD／點地面移動 · E 互動 · M 地圖 · J 手記與道具 · H 說明 · 滾輪縮放"}</small><button type="button" onClick={() => setHelpOpen(true)}>不知道怎麼走？看目前可做的事</button></div>}
 
         {ready && error && !dialogueOpen && <div className="game-error-banner" role="alert">
           <p>{error}</p>
@@ -940,7 +944,14 @@ export default function Home() {
             <section className="game-overlay-card help-card" role="dialog" aria-modal="true" aria-label="操作說明">
               <button type="button" className="overlay-close" onClick={() => setHelpOpen(false)} aria-label="關閉說明">✕</button>
               <span className="overlay-rune">✧</span><h2>{firstTimeGuide ? "第一次遊玩・操作指南" : "旅人指南"}</h2>
-              {firstTimeGuide && <p className="first-guide-note">先熟悉操作，再開始探索；看過後可按 H 或「?」重看。</p>}
+              {firstTimeGuide && <p className="first-guide-note">從屏障裂隙醒來後，先跟著目前任務收集異常線索，與遇見的人交談。遊戲會提供可做的行動；自由對話可表達想法，不需要猜通關關鍵字。</p>}
+              <div className="current-guidance" aria-label="目前劇情引導">
+                <h3>現在要做什麼</h3>
+                <p>{navigation?.objective ?? "走近人物或地標，查看目前可做的事。"}</p>
+                {guidedChoices.length > 0 && <><strong>目前可做的事</strong><ul>{guidedChoices.map(choice => <li key={choice.choice_id}>{choice.label}</li>)}</ul></>}
+                <p className="guidance-how">{hasTravelChoices ? "點旅途地圖查看亮起的路線；到達後點人物或地標，就能看見當下的固定選項。" : "點場景中的人物或地標，就能看見當下的固定選項。"}想聊天也可以自由輸入。</p>
+                {hasTravelChoices && <button type="button" onClick={() => { setHelpOpen(false); setWorldMapOpen(true); }}>開啟旅途地圖</button>}
+              </div>
               <dl><div><dt>移動</dt><dd>左鍵點道路，或使用 WASD／方向鍵；手機可用畫面上的方向按鈕。</dd></div><div><dt>互動</dt><dd>點人物會自動走近並開啟對話；點地標可調查，靠近後也可按 E 互動。</dd></div><div><dt>旅途地圖</dt><dd>點左上角地圖或按 M 查看各地與可走路線；青色光點是目前位置，目的地依劇情逐步開放。</dd></div><div><dt>手記道具</dt><dd>按 J 或點右上「手記」查看調查線索與背包。道具可使用時，會在道具旁出現「使用」按鈕；使用結果會記入手記。</dd></div><div><dt>縮放</dt><dd>滑鼠滾輪或右側 ＋／－；手機可雙指縮放。點倍率可恢復全景。</dd></div><div><dt>轉身</dt><dd>右鍵點想面對的方向，或按 Q／R 原地轉身；手機可用 ↶／↷。</dd></div><div><dt>音樂</dt><dd>右上角按鈕可播放或關閉背景音樂。</dd></div><div><dt>說明</dt><dd>按 H 或點任務框內的「?」可重看本指南；按 Esc 關閉目前視窗。</dd></div></dl>
               <div className="overlay-actions"><button type="button" className="secondary-button" onClick={() => { setHelpOpen(false); setIntroOpen(true); }}>重看序章</button><button type="button" onClick={() => {
                 if (firstTimeGuide) {
