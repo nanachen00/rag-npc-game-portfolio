@@ -27,6 +27,7 @@ import {
   type GameTurnResponse,
   type AlanHud as AlanHudState,
   type PlayerChoice,
+  type PlayerItem,
   type PlayerScene,
 } from "../lib/game-api";
 
@@ -239,6 +240,7 @@ export default function Home() {
   const [firstTimeGuide, setFirstTimeGuide] = useState(false);
   const [worldMapOpen, setWorldMapOpen] = useState(false);
   const [journalOpen, setJournalOpen] = useState(false);
+  const [acquiredItems, setAcquiredItems] = useState<PlayerItem[]>([]);
   const [notice, setNotice] = useState("");
   const [trackedChoice, setTrackedChoice] = useState<string | null>(null);
   const [restartConfirm, setRestartConfirm] = useState(false);
@@ -273,6 +275,12 @@ export default function Home() {
       setHelpOpen(true);
     }
   }, []);
+
+  useEffect(() => {
+    if (acquiredItems.length === 0) return;
+    const timer = window.setTimeout(() => setAcquiredItems([]), 7000);
+    return () => window.clearTimeout(timer);
+  }, [acquiredItems]);
 
   const alanHud = gameState?.alan_hud;
   const lastAlanEventRef = useRef<string | null>(null);
@@ -672,6 +680,9 @@ export default function Home() {
         }),
       });
       pendingActionRef.current = null;
+      const previousItemIds = new Set(gameState?.player.inventory ?? []);
+      const newItems = (turn.state.player.items ?? []).filter(item => !previousItemIds.has(item.item_id));
+      if (newItems.length > 0) setAcquiredItems(newItems);
       setGameState(turn.state);
       setTrackedChoice(null);
       const count = turn.state.story_progress.findings?.length ?? 0;
@@ -682,6 +693,8 @@ export default function Home() {
             ? `旅程結束：${turn.state.story_progress.chapter_title}`
           : turn.state.story_progress.node_id === "minglin_path_open"
             ? "安德烈要你沿著前方道路往前走。"
+          : newItems.length > 0
+            ? `取得 ${newItems.map(item => item.name).join("、")}。按 J 查看道具。`
           : count > findings.length
             ? `新的調查已記錄。按 J 查看 ${count} 項紀錄。`
             : `故事進度：${turn.state.story_progress.chapter_title}`,
@@ -781,6 +794,7 @@ export default function Home() {
     setHelpOpen(false);
     setWorldMapOpen(false);
     setJournalOpen(false);
+    setAcquiredItems([]);
     setNearTarget(null);
     setActiveLandmark(false);
     pendingApproach.current = null;
@@ -837,7 +851,7 @@ export default function Home() {
         <WorldMap sceneId={scene.scene_id} sceneName={scene.region_name === scene.display_name ? scene.display_name : `${scene.region_name}・${scene.display_name}`} expanded={worldMapOpen} onExpandedChange={open => {setWorldMapOpen(open);if(open){setDialogueOpen(false);setJournalOpen(false);}}} navigation={navigation} onTravel={requestChoice} near={nearTarget===primaryTarget} busy={busy} />
 
         <div className="game-toolbar">
-        <button className="journal-toggle" onClick={()=>{setJournalOpen(true);setDialogueOpen(false);setWorldMapOpen(false);}}>手記 {findings.length} <kbd>J</kbd></button>
+        <button className="journal-toggle" onClick={()=>{setJournalOpen(true);setAcquiredItems([]);setDialogueOpen(false);setWorldMapOpen(false);}}>手記 {findings.length} · 道具 {gameState?.player.items?.length ?? 0} <kbd>J</kbd></button>
         <button
           type="button"
           className={`music-toggle ${music.playing ? "is-playing" : ""}`}
@@ -847,6 +861,15 @@ export default function Home() {
           title={music.error || (music.playing ? `關閉${sceneMusic.title}背景音樂` : `播放${sceneMusic.title}背景音樂`)}
         >♫ {music.error ? "重試音樂" : music.playing ? "音樂開" : "播放音樂"}</button>
         </div>
+
+        {acquiredItems.length > 0 && !journalOpen && <aside className="item-acquired" role="status" aria-live="polite">
+          <strong>取得道具 · 已放入手記</strong>
+          <ul>{acquiredItems.map(item => <li key={item.item_id}>
+            {item.image_url && <img src={item.image_url} alt="" width={48} height={48} />}
+            <span>{item.name}</span>
+          </li>)}</ul>
+          <button type="button" onClick={() => {setJournalOpen(true);setAcquiredItems([]);setDialogueOpen(false);}}>打開 J 手記 →</button>
+        </aside>}
 
         <aside className="quest-banner" aria-label="目前任務">
           <span className="quest-emblem" aria-hidden="true">◇</span>

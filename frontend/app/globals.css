@@ -279,6 +279,14 @@ kbd { display: inline-block; min-width: 21px; margin-right: 7px; padding: 1px 4p
 .game-toolbar .music-toggle { position:static; }
 .journal-toggle { padding:7px 12px;border:1px solid #a28e62;border-radius:3px;background:#111c18eb;color:#e0cf9e;font-size:12px; }
 .journal-toggle kbd { margin:0 0 0 6px;font-size:10px;min-width:17px; }
+.item-acquired { position:absolute;z-index:6;top:21%;left:50%;width:min(360px,calc(100vw - 32px));padding:12px 15px;transform:translateX(-50%);border:1px solid #e5cb88;background:#111d18f2;box-shadow:0 12px 32px #000b;color:#f8e8bf;animation:item-arrival 350ms ease-out both; }
+.item-acquired > strong { display:block;font-size:13px;font-weight:500;letter-spacing:.1em; }
+.item-acquired ul { display:flex;flex-wrap:wrap;gap:8px;margin:10px 0;padding:0;list-style:none; }
+.item-acquired li { display:flex;align-items:center;gap:7px;padding:4px 7px;border:1px solid #bca77377;background:#263529;color:#fff1c9;font-size:11px; }
+.item-acquired li img { width:38px;height:38px;object-fit:cover; }
+.item-acquired button { padding:5px 8px;border:0;border-bottom:1px solid #cfb77d;background:transparent;color:#ead5a4;font-size:11px; }
+@keyframes item-arrival { from { opacity:0;transform:translate(-50%,-12px); } to { opacity:1;transform:translate(-50%,0); } }
+@media (prefers-reduced-motion: reduce) { .item-acquired { animation:none; } }
 .quest-banner small,.quest-banner strong { display:block;font-weight:400; }
 .quest-banner small { color:#b7aa88;font-size:10px;letter-spacing:.06em;margin-bottom:5px; }
 .quest-banner strong { font-size:17px;letter-spacing:.08em; }
@@ -303,6 +311,7 @@ kbd { display: inline-block; min-width: 21px; margin-right: 7px; padding: 1px 4p
   .game-toolbar { top:13px;right:10px;gap:5px; }
   .game-toolbar .music-toggle { min-width:72px;font-size:10px;padding:7px; }
   .journal-toggle { font-size:10px;padding:6px 8px; }
+  .item-acquired { top:18%; }
   .journal-toggle kbd { display:none; }
   .world-map-preview { width:145px; }
   .world-map-preview-image, .world-map-preview-footer { display:none; }

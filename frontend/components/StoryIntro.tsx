@@ -4,27 +4,34 @@ import Image from "next/image";
 import { useCallback, useEffect, useState } from "react";
 import styles from "./StoryIntro.module.css";
 
-const SLIDE_DURATION_MS = 5000;
+const SLIDE_DURATION_MS = 6500;
 
 const slides = [
   {
+    eyebrow: "序章 · 三個地方",
+    title: "同一個世界，不同的生命",
+    body: "鳴霖的精靈守護長久的生命，烈燚原的人相信輪迴，流塵谷的居民努力留下名字。三地對生死有不同答案。",
+    image: "/game/world-route-map-v1.png",
+    alt: "鳴霖、烈燚原與流塵谷的旅途地圖",
+  },
+  {
     eyebrow: "序章 · 屏障裂隙",
-    title: "來歷不明的旅人",
-    body: "你身上留著屏障裂隙的異常痕跡。來到鳴霖後，發現裂隙正在擴大，命脈之泉與各地也接連出現異象。",
+    title: "你在異象中醒來",
+    body: "你不記得自己如何來到這裡。邊界的裂隙正在擴大，命脈之泉也出現異常；耳邊的艾倫要你沿路收集線索。",
     image: "/game/forest-eye-backdrop.png",
     alt: "薄霧籠罩、出現異象的古老森林",
   },
   {
     eyebrow: "序章 · 踏上調查",
-    title: "追查異象與自身來歷",
-    body: "跟著安德烈調查，與維達利亞及各地人物交談、走訪場景、收集線索。你的選擇會影響彼此關係，也會決定這個世界的未來。",
+    title: "先找證據，再決定相信誰",
+    body: "從命脈之泉與符石林開始，線索會帶你走向其他地區。交談、調查與選擇都會留下結果；你也會逐步查明自己的來歷。",
     image: "/game/scenes/minglin-life-spring-v1.png",
     alt: "森林深處出現異象的命脈之泉",
   },
   {
     eyebrow: "序章 · 從鳴霖開始",
     title: "先與安德烈交談",
-    body: "和安德烈交談後，沿前方道路走向議會庭，再與維達利亞會面。按下「開始探索」後，第一次遊玩會先看到操作指南。",
+    body: "沿路走向議會庭，再找維達利亞接下調查。之後按 M 看旅途地圖與可前往的地方；取得的線索和道具都在 J 手記。",
     image: "/game/forest-council.png",
     alt: "鳴霖古林中的議會庭",
   },
@@ -120,7 +127,7 @@ export default function StoryIntro({ onComplete }: Props) {
       <div className={styles.timeline} aria-hidden="true">
         <span key={activeIndex} />
       </div>
-      <p className={styles.hint}>{isLast ? "按「開始探索」進入遊戲" : "點擊畫面前進 · 序章約 10 秒"}</p>
+      <p className={styles.hint}>{isLast ? "按「開始探索」進入遊戲" : "點擊畫面前進 · 可隨時略過"}</p>
     </section>
   );
 }
