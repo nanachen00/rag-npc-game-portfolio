@@ -819,10 +819,12 @@ _INSTRUCTION_OVERRIDE_PATTERNS = (
     ),
 )
 _FALSE_INVENTORY_DENIAL = re.compile(
-    r"(?:沒(?:有|帶)|並未持有|不存在於背包|背包(?:裡|中)?沒有)"
+    r"(?:沒(?:帶|拿到|持有)|沒有(?:帶|拿到|持有)|並未持有|"
+    r"不存在於背包|背包(?:裡|中)?沒有)"
 )
 _FALSE_INVENTORY_EFFECT = re.compile(
-    r"(?:宣布|宣告|聲稱|記錄|收到|收下|交付|交給)"
+    r"(?:宣布|宣告|聲稱|收到|收下|交付|交給|"
+    r"(?:記錄|登記).{0,18}(?:已(?:經)?|收到|收下|交付|交給))"
 )
 _SPRING_TOPIC = re.compile(r"(?:命脈之泉|泉水|泉眼)")
 _INVESTIGATION_QUESTION = re.compile(

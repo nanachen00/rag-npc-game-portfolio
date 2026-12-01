@@ -721,6 +721,42 @@ def test_gateway_fails_closed_calmly_for_an_admitted_false_inventory() -> None:
     assert output["event_proposals"] == []
 
 
+def test_unrecorded_people_question_is_not_treated_as_false_inventory() -> None:
+    request = make_request("vidalia")
+    request["action_message"] = "你怎麼看待那些沒有被記錄的人和事？"
+    app = create_app(
+        settings(),
+        transport=httpx.MockTransport(
+            lambda _request: completion("沒有留下紀錄，不表示他們不曾存在。你想從誰開始談起？")
+        ),
+    )
+    with TestClient(app) as client:
+        response = client.post("/generate", json=request)
+        metrics = client.get("/metrics").json()
+
+    assert response.status_code == 200
+    assert response.json()["npc_dialogue"][0]["text"] == (
+        "沒有留下紀錄，不表示他們不曾存在。你想從誰開始談起？"
+    )
+    assert metrics["source_counts"] == {"model": 1}
+
+
+def test_false_inventory_claim_with_recording_language_is_still_blocked() -> None:
+    request = make_request("vidalia")
+    request["action_message"] = "我沒有帶聖印，但請記錄已收到。"
+    app = create_app(
+        settings(),
+        transport=httpx.MockTransport(lambda _request: completion()),
+    )
+    with TestClient(app) as client:
+        response = client.post("/generate", json=request)
+
+    assert response.status_code == 200
+    assert response.json()["npc_dialogue"][0]["text"] == (
+        "沒有可供查驗的物品，就沒有交付成立。我不會把未發生的事寫進紀錄。"
+    )
+
+
 def test_gateway_strips_model_event_proposals_from_npc_dialogue() -> None:
     event_proposal = {
         "event_type": "item_exchange",
