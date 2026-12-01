@@ -301,14 +301,11 @@ export default function Home() {
   const npcChoices = npcChoiceSet?.npcId === activeNpcId ? npcChoiceSet.choices : [];
   const candidateChoices = activeLandmark ? playerChoices
     : activeNpcId === "vidalia" && scene.scene_id === "minglin" ? sceneChoices
-      : [...sceneChoices, ...npcChoices]
-        .filter(choice => choice.choice_id !== "walk_to_council");
+      : [...sceneChoices, ...npcChoices];
   const uniqueChoices = candidateChoices.filter((choice, index) =>
     candidateChoices.findIndex(other => other.choice_id === choice.choice_id) === index
   );
-  const visibleChoices = (activeLandmark || (activeNpcId === "vidalia" && scene.scene_id === "minglin")
-    ? uniqueChoices : uniqueChoices.slice(0, 4)
-  );
+  const visibleChoices = uniqueChoices;
   const reportChoice = playerChoices.find(choice => choice.choice_id === "review_demo_findings");
   const itemUseChoices = Object.fromEntries(
     playerChoices.filter(choice => choice.item_use_id).map(choice => [choice.item_use_id as string, choice]),
