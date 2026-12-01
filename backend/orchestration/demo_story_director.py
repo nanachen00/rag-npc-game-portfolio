@@ -6,7 +6,7 @@ from backend.content.characters import CHARACTER_PROFILES
 from backend.content.demo_story import DemoStoryChoiceDefinition, available_demo_story_choices, available_npc_dialogue_choices
 from backend.content.story_findings import finding_report
 from backend.orchestration.input_classification import contains_non_negated_phrase, normalize_authored_choice_text
-from backend.schemas.game_state import GameState
+from backend.schemas.game_state import GameState, StoryPhase
 from backend.schemas.player_action import PlayerAction
 from backend.schemas.story import (
     AdvanceStoryOperation,
@@ -16,6 +16,88 @@ from backend.schemas.story import (
     SpeakerType,
     StoryProposal,
 )
+
+
+# 規格 v3 維塔三問：玩家用自己的話回答時，先依語意歸到前兩題的固定選項；
+# 聽不出來就由維塔追問，最多兩次，之後請玩家用畫面上的選項回答。
+# 最後一題決定結局、無法反悔，仍要明說「選擇＋結局名稱」才會成立。
+VETA_ANSWER_PHRASES: dict[str, tuple[str, ...]] = {
+    "veta_q1_each_life": (
+        "只有一次", "只活一次", "終會結束", "會結束", "有終點", "有盡頭", "珍貴", "有限",
+        "不能重來", "無法重來", "獨一無二", "唯一", "接受死亡",
+    ),
+    "veta_q1_recurring_life": (
+        "延續", "重複", "輪迴", "繼續活", "活下去", "永遠", "可以重來", "不會結束",
+        "不必結束", "長久", "生生不息",
+    ),
+    "veta_q2_remember": (
+        "記得", "記住", "銘記", "不該抹去", "不能抹去", "不該被抹去", "不能忘", "不該忘",
+        "不要忘", "不可以忘", "保留記憶", "留下記憶", "承擔",
+    ),
+    "veta_q2_release": (
+        "放下", "忘記", "忘掉", "遺忘", "釋懷", "放手", "可以忘",
+    ),
+}
+VETA_FOLLOWUP_LIMIT = 2
+VETA_FOLLOWUP_LINES = {
+    "veta_question_one": "你的話我聽見了，卻還分不清。告訴我：生命是因為只有一次而珍貴，還是延續本身就有價值？",
+    "veta_question_two": "那記憶呢？痛苦的過去該被記住，還是可以選擇放下？再說得清楚一些。",
+    "veta_final_choice": "這個世界要走向哪裡？說出你的選擇。",
+}
+VETA_FOLLOWUP_GIVE_UP = "……也許言語說不清。用你眼前的選擇回答我吧。"
+_QUESTION_PATTERN = re.compile(r"[?？]|嗎[。！!…\s]*$|呢[。！!…\s]*$|為什麼|为什么|什麼|什么|怎麼|怎么|如何|是不是")
+
+
+def classify_veta_answer(
+    message: str,
+    choices: tuple[DemoStoryChoiceDefinition, ...],
+) -> DemoStoryChoiceDefinition | None:
+    """依語意把玩家的回答歸到唯一一個固定選項；兩邊都像或都不像就不歸類。"""
+
+    matches = [
+        choice for choice in choices
+        if choice.choice_id in VETA_ANSWER_PHRASES
+        and contains_non_negated_phrase(message, VETA_ANSWER_PHRASES[choice.choice_id])
+    ]
+    return matches[0] if len(matches) == 1 else None
+
+
+def veta_followup_proposal(action: PlayerAction, state: GameState) -> StoryProposal | None:
+    """玩家對維塔的陳述聽不出答案時，維塔追問；會更新 state 裡的追問次數。
+
+    提問仍交給一般對話；追問兩次後再提醒一次用選項回答，之後回到一般對話。
+    """
+
+    node_id = state.story_progress.node_id
+    if (
+        action.action_mode != "dialogue"
+        or action.target_npc_id != "veta"
+        or state.current_scene_id != "veta_source"
+        or state.story_phase == StoryPhase.USURP_COUNTDOWN
+        or node_id not in VETA_FOLLOWUP_LINES
+        or _QUESTION_PATTERN.search(action.message.strip())
+    ):
+        return None
+    counts = dict(state.flags.get("veta_followups") or {})
+    count = int(counts.get(node_id, 0))
+    if count > VETA_FOLLOWUP_LIMIT:
+        return None
+    counts[node_id] = count + 1
+    state.flags["veta_followups"] = counts
+    return StoryProposal(
+        session_id=action.session_id,
+        turn_number=state.turn_count + 1,
+        intent_summary="Veta asks the player to clarify an answer to the authored question.",
+        proposed_dialogue=[
+            DialogueLine(
+                speaker_type=SpeakerType.NPC,
+                speaker_id="veta",
+                speaker_name=CHARACTER_PROFILES["veta"].name,
+                text=VETA_FOLLOWUP_LINES[node_id] if count < VETA_FOLLOWUP_LIMIT else VETA_FOLLOWUP_GIVE_UP,
+                emotion="focused",
+            )
+        ],
+    )
 
 
 def match_typed_story_dialogue(action: PlayerAction, state: GameState) -> DemoStoryChoiceDefinition | None:
@@ -45,6 +127,9 @@ def match_typed_story_dialogue(action: PlayerAction, state: GameState) -> DemoSt
             ]
             if len(spoken) == 1:
                 return spoken[0]
+            classified = classify_veta_answer(action.message, choices)
+            if classified is not None:
+                return classified
         if state.story_progress.node_id == "veta_final_choice" and re.search(
             r"我(?:選擇|决定|決定|要|想選)|選擇|选择", action.message
         ):
