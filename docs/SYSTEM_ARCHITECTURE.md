@@ -152,8 +152,8 @@ flowchart TD
 | 故事／世界指令 | `content/demo_story.py`、`demo_story_director.py`、`world_commands.py` | A／D：現有分支與受限指令已驗收。 |
 | 設定／授權背景 | `content/characters.py`、`context_repository.py`、`schemas/content.py` | B／D／作者：SQL 邊界已有，完整內容、索引與維護介面待補。 |
 | 模型 | `generation/gateway.py`、`planner.py`、兩個 HTTP adapter | B／D：adapter、結構驗證、逾時重試已有；正式 LLM／RAG 待接。 |
-| 合法操作與結果 | `modules/proposal_resolver.py`、`schemas/story.py` | C／D：現行白名單核准已有；C 的完整數值與正式劇情尚未整合。 |
-| 危險／章節／結局 | `backend/rules/`、C 的 `state_manager.py`／`ending_engine.py` 等 | C／D／A：有模組，但現行 Orchestrator 未接完整流程，且需修正舊死亡轉化。 |
+| 合法操作與結果 | `modules/proposal_resolver.py`、`schemas/story.py` | C／D：現行白名單核准已有；規格 v3 的事件數值、真相度、關係下限與真相保底由 resolver 依 `backend/rules/` 套用。 |
+| 危險／章節／結局 | `backend/rules/`（`scene_rules`、`event_rules`、`state_rules`、`ending_rules`）、`content/ending_epilogue.py` | C／D／A：已接入現行 Orchestrator；危險事件 E2-2、E3-1 可致死，死亡即結束，不採舊死亡轉化。 |
 | 交易／資料庫 | `database/repository.py`、`models.py`、`migrations/` | D：完整回合交易已有；目標設計新增 outbox／權限及工作版本資料。 |
 | 資產生成 | `generation/scene_assets.py`、`scene_image_jobs.py`、`infra/hunyuan3d/` | A／D：Hunyuan 已通；即時插畫 provider、正式美術與部署 worker 尚缺。 |
 
