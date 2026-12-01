@@ -13,6 +13,7 @@ from backend.schemas.game_state import GameState, StoryPhase
 from backend.schemas.player_action import ActionMode
 from backend.schemas.player_choice import PlayerChoice
 from backend.rules.ending_rules import EndingRules
+from backend.rules.scene_rules import SceneRules
 
 
 @dataclass(frozen=True)
@@ -58,6 +59,8 @@ class DemoStoryChoiceDefinition:
     emotion: str | None = None
     item_use_id: str | None = None
     required_inventory_ids: tuple[str, ...] = ()
+    # 選完後把指定角色的關係值至少拉到這個數（規格 v3：安德烈引薦讓門梅司文托回到 20）
+    relation_floor: tuple[tuple[str, int], ...] = ()
 
     def to_player_choice(self) -> PlayerChoice:
         return PlayerChoice(
@@ -620,6 +623,7 @@ DEMO_STORY_CHOICES: tuple[DemoStoryChoiceDefinition, ...] = (
         special_scene_transition=True, unlock_scene_ids=("liuchen_valley", "memory_library"),
         min_relations=(("andre", 60),), rule_event_id="Truth_A",
         reveal_clue_ids=("truth_a_blank_page",),
+        relation_floor=(("menmesvento", 20),),
     ),
     _choice(
         "menmesvento_truth_fallback", "demo_complete", "minglin",
@@ -1412,6 +1416,88 @@ def pending_countdown_choices(state: GameState) -> tuple[DemoStoryChoiceDefiniti
     return tuple(choices)
 
 
+# 規格 v3「關係值的回頭路」：門梅司文托關係值 ≤ 10 時閉門不見。
+# 需要他親自出面的選項暫時消失；E2-2 審判是公開事件，作證（+10）仍可進行並讓他回心轉意。
+# 安德烈關係 ≥ 60 時可請他引薦，把門梅司文托拉回 20。
+MENMESVENTO_DOOR_CLOSED_AT = 10
+MENMESVENTO_REOPENED_RELATION = 20
+MENMESVENTO_DOOR_CHOICE_IDS = frozenset((
+    "inspect_life_death_book", "verify_life_death_book_after_alan", "menmesvento_truth_fallback",
+    "seek_menmesvento_after_truths", "accept_dust_return_token", "decline_dust_return_token",
+    "agree_wake_veta", "refuse_wake_veta",
+))
+MENMESVENTO_RECOVERY_CHOICE_ID = "ask_andre_to_reconcile_menmesvento"
+_OPENING_NODE_IDS = frozenset(("fissure_arrival", "minglin_arrival", "minglin_path_open", "minglin_council", "minglin_orientation"))
+
+
+def menmesvento_door_closed(state: GameState) -> bool:
+    npc = state.npc_states.get("menmesvento")
+    return npc is not None and npc.relation <= MENMESVENTO_DOOR_CLOSED_AT
+
+
+def menmesvento_recovery_choices(
+    state: GameState, available: tuple[DemoStoryChoiceDefinition, ...] = ()
+) -> tuple[DemoStoryChoiceDefinition, ...]:
+    """閉門時，在鳴霖找安德烈（關係 ≥ 60）說情；已能直接請他引薦（真相 A）時不重複。"""
+
+    andre = state.npc_states.get("andre")
+    if (
+        state.game_status != "active"
+        or not menmesvento_door_closed(state)
+        or andre is None
+        or andre.relation < 60
+        or state.current_scene_id != "minglin"
+        or state.story_progress.node_id in _OPENING_NODE_IDS
+        or any(choice.choice_id == "andre_introduces_menmesvento" for choice in available)
+    ):
+        return ()
+    node_id = state.story_progress.node_id
+    return (
+        _choice(
+            MENMESVENTO_RECOVERY_CHOICE_ID, node_id, state.current_scene_id,
+            "請安德烈替你向門梅司文托說情", "我請安德烈替我向門梅司文托說情，讓他願意再見我一面。",
+            "安德烈沉默片刻，答應替你走一趟流塵谷。回來時他只說了一句：「他願意再聽你說一次話。別讓他後悔。」",
+            node_id, state.story_progress.chapter_title,
+            action_mode=ActionMode.DIALOGUE, target_npc_id="andre",
+            relation_floor=(("menmesvento", MENMESVENTO_REOPENED_RELATION),),
+        ),
+    )
+
+
+# 規格 v3 階段三「最高 30 回合」：到達時以目前的真相度進入終局，避免卡關。
+# 真相度未滿 3 時，結局規則本來就不會開放新夢與塵歸。
+ACT3_LIMIT_EXIT_CHOICE_ID = "act3_limit_go_to_veta"
+
+
+def act3_limit_exit_choices(state: GameState) -> tuple[DemoStoryChoiceDefinition, ...]:
+    """階段三滿最高回合後，在任何節點提供直接前往維塔的選項。
+
+    篡夢倒數與 W 警告有自己的強制流程，不在這裡處理；已在維塔源頭或
+    已能正常前往維塔（veta_route_ready）時也不重複提供。
+    """
+
+    if (
+        state.game_status != "active"
+        or state.story_phase != StoryPhase.ACT3_FREEDOM
+        or not SceneRules.phase_turn_limit_reached(state)
+        or state.current_scene_id == "veta_source"
+        or state.story_progress.node_id == "veta_route_ready"
+    ):
+        return ()
+    return (_act3_limit_exit_definition(state.story_progress.node_id, state.current_scene_id),)
+
+
+def _act3_limit_exit_definition(node_id: str, scene_id: str) -> DemoStoryChoiceDefinition:
+    return _choice(
+        ACT3_LIMIT_EXIT_CHOICE_ID, node_id, scene_id,
+        "直接前往維塔沉眠之所", "我不再等待，循著水脈直接前往維塔沉眠之所。",
+        "時間不再等你把所有真相拼齊。泉水的流向在你腳下浮現，你帶著目前知道的一切走向沉睡巨龍。",
+        "veta_question_one", "維塔三問：生命",
+        action_mode=ActionMode.MOVEMENT, destination_scene_id="veta_source",
+        unlock_scene_ids=("veta_source",), special_scene_transition=True,
+    )
+
+
 def available_demo_story_choices(state: GameState) -> tuple[DemoStoryChoiceDefinition, ...]:
     """Return choices valid for the authoritative story position."""
 
@@ -1461,6 +1547,7 @@ def available_demo_story_choices(state: GameState) -> tuple[DemoStoryChoiceDefin
         and (choice.ending_id is None or choice.ending_id in available_endings)
         and (choice.choice_id != "wait_during_usurp_countdown" or state.story_phase == StoryPhase.USURP_COUNTDOWN)
         and _choice_conditions_met(choice, state, completed)
+        and not (choice.choice_id in MENMESVENTO_DOOR_CHOICE_IDS and menmesvento_door_closed(state))
         and not (
             state.story_progress.node_id == "minglin_briefed"
             and choice.destination_scene_id is None
@@ -1475,11 +1562,13 @@ def available_demo_story_choices(state: GameState) -> tuple[DemoStoryChoiceDefin
         )
     item_support = tuple(choice for choice in available if choice.choice_id in ITEM_SUPPORT_CHOICE_IDS)
     main_choices = tuple(choice for choice in available if choice.choice_id not in ITEM_SUPPORT_CHOICE_IDS)
+    # 階段三滿回合的脫出口與門梅司文托的回頭路一定要顯示，不能被一般選項的數量上限擠掉
+    exit_choices = (*act3_limit_exit_choices(state), *menmesvento_recovery_choices(state, available))
     # This hub can hold several independent Act 3 events at once. Truncating
     # here makes later events unreachable when their conditions overlap.
     if state.story_progress.node_id in {"veta_route_ready", "demo_complete"}:
-        return (*main_choices, *item_support)
-    return (*main_choices[:4], *item_support)
+        return (*main_choices, *exit_choices, *item_support)
+    return (*main_choices[:4 - len(exit_choices)], *exit_choices, *item_support)
 
 
 def available_npc_dialogue_choices(state: GameState, npc_id: str) -> tuple[DemoStoryChoiceDefinition, ...]:
@@ -1524,6 +1613,9 @@ def find_demo_story_choice_definition(
 ) -> DemoStoryChoiceDefinition | None:
     """Find a definition after its node has advanced within the same event."""
 
+    if choice_id == ACT3_LIMIT_EXIT_CHOICE_ID:
+        # 脫出口不屬於固定節點，可從階段三任何場景出發
+        return _act3_limit_exit_definition("", source_scene_id)
     return next(
         (
             choice

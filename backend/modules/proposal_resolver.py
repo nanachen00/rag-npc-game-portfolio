@@ -354,6 +354,11 @@ class ProposalResolver:
                 if item.award_rule_event_id == choice.rule_event_id and item.item_id not in state.player.inventory:
                     state.player.inventory.append(item.item_id)
                     awarded_items.append(item.item_id)
+        for npc_id, floor in choice.relation_floor:
+            # 規格 v3 回頭路：例如安德烈引薦後，門梅司文托至少回到 20
+            npc = state.npc_states.get(npc_id)
+            if npc is not None and npc.relation < floor:
+                npc.relation = floor
         if choice.removes_placed_runes:
             # 規格 v3：拆除已放置的符印，每處篡奪值 −10（仍受倒數不下降規則限制）
             remove_rule = EventRules.get_event_effect("E2-4_remove")
