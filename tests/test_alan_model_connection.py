@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 
 from backend.main import create_app
 from backend.schemas.alan_chat import AlanModelResponse
+from backend.schemas.game_state import GameState
 from gpu_gateway.alan import AlanAdapter
 from gpu_gateway.config import GatewaySettings
 
@@ -49,6 +50,26 @@ def test_alan_chat_rejects_early_identity_leak(tmp_path):
         })
         assert result.status_code == 502
         assert result.json()["detail"]["code"] == "ALAN_RESPONSE_UNSAFE"
+
+
+def test_transformed_save_rejects_alan_chat_before_model_call(tmp_path):
+    app = create_app(f"sqlite+aiosqlite:///{tmp_path / 'alan.db'}")
+    state = GameState(session_id="transformed", current_scene_id="minglin", truth_level=3)
+    state.flags["is_transformed"] = True  # Old saves may lack the disconnect flag.
+    gateway = StubAlanGateway("這段回覆不應產生。")
+    with TestClient(app) as client:
+        client.portal.call(app.state.game_orchestrator._repository.create_or_get_session, state)
+        app.state.alan_gateway = gateway
+        view = client.get("/api/game/transformed/state")
+        assert view.status_code == 200
+        assert view.json()["alan_hud"]["visible"] is False
+
+        result = client.post("/api/game/transformed/alan/message", json={
+            "question": "你還在嗎？", "expected_state_version": state.state_version,
+        })
+        assert result.status_code == 409
+        assert result.json()["detail"]["code"] == "ALAN_OFFLINE"
+        assert gateway.requests == []
 
 
 def test_gpu_alan_adapter_calls_plain_chat_completion():

@@ -47,8 +47,8 @@ class EventRules:
         "E3-1_accept": {"axis": 0, "usurp": 20, "relation": {}, "flags": {"elder_cooperation": True}},
         "E3-2_agree": {"axis": 10, "usurp": 0, "relation": {"menmesvento": 10}, "flags": {}},
         "E3-2_receive_dust_token": {"axis": 0, "usurp": 0, "relation": {"menmesvento": 10}, "flags": {"has_dust_token": True}},
-        # 規格 v3：接受織夢只設「已轉化」與主軸 −20；E3-4 無數值
-        "E3-3_accept_transformation": {"axis": -20, "usurp": 0, "relation": {}, "flags": {"is_transformed": True, "transformed_race": "elf"}},
+        # 接受織夢後成為此世界的精靈，外界艾倫的通訊隨之中斷。
+        "E3-3_accept_transformation": {"axis": -20, "usurp": 0, "relation": {}, "flags": {"is_transformed": True, "transformed_race": "elf", "alan_communication_severed": True}},
         "E3-4": {"axis": 0, "usurp": 0, "relation": {}, "flags": {"hidden_cave_unlocked": True}},
 
         # 進入維塔源頭前的明確立場；不屬於維塔三問，僅由玩家固定選項觸發。

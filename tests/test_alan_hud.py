@@ -64,3 +64,13 @@ def test_completed_usurp_hud_does_not_show_active_countdown() -> None:
     assert hud.message == "旅程已結束。結局：篡夢。"
     assert hud.countdown_turns is None
     assert hud.event_key == "alan:completed"
+
+
+def test_legacy_transformed_save_hides_alan_without_disconnect_flag() -> None:
+    state = GameState(session_id="transformed", current_scene_id="minglin", truth_level=3)
+    state.flags["is_transformed"] = True
+
+    hud = build_alan_hud(state)
+
+    assert hud.visible is False
+    assert hud.event_key == "alan:silent"

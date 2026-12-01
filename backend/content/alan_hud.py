@@ -26,7 +26,8 @@ def build_alan_hud(state: GameState, next_step: str | None = None) -> AlanHud:
     exposed here.
     """
 
-    if state.flags.get("alan_communication_severed"):
+    # Old saves may already be transformed without the newer disconnect flag.
+    if state.flags.get("alan_communication_severed") or state.flags.get("is_transformed"):
         return AlanHud(
             visible=False,
             label="視網膜連線",

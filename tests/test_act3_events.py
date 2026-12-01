@@ -312,6 +312,7 @@ async def test_accepting_dream_weaving_transforms_the_player_and_closes_endings(
 
     assert stored.flags["is_transformed"] is True
     assert stored.flags["transformed_race"] == "elf"
+    assert stored.flags["alan_communication_severed"] is True
     assert stored.axis == -45
     assert stored.npc_states["vidalia"].relation == 70  # 規格：接受織夢不加關係值
     assert stored.story_progress.node_id == "veta_route_ready"
