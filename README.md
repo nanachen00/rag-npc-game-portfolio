@@ -316,7 +316,7 @@ docker compose -f infra/npc_gateway/compose.yaml exec runtime \
 | `POST /api/game/{session_id}/scene-assets`、`GET .../scene-assets/{job_id}` | 3D 工作建立、輪詢；POST 要帶 expected_state_version。 |
 | `GET /api/game/{session_id}/scene-assets/{job_id}/model` | 取得該 Session 成功工作的 GLB。 |
 
-最新自動回歸（2026-11-26）：**339 個後端測試、17 個前端邏輯測試與 Next.js 16.4.6 production build 均通過**；故事連通測試經正式 API 涵蓋長眠／醒來／新夢／塵歸／篡夢五種結局。正式 GPU 端 93／93 中，30 次採用 LLM 語意審查後的 NPC 回覆、63 次由 LLM 風險分類觸發受控狀態政策，`pre_generation_guard` 為 0；93 次都先命中專屬 LoRA 並進行語意審查，平均 2.97 秒、p95 6.17 秒。這是整體系統品質，不等於原始 LoRA 單獨達成 100%。八份作者資料仍可非破壞性匯出為 3,437 筆、3,474 個正式 assistant 目標，詳見 [訓練資料契約](training/README.md)；原始 JSONL 與現有權重未改。
+最新自動回歸（2026-11-26）：**339 個後端測試、17 個前端邏輯測試與 Next.js 16.4.6 production build 均通過**；故事連通測試經正式 API 涵蓋長眠／醒來／新夢／塵歸／篡夢五種結局。正式 GPU 端 93／93 中，30 次採用 LLM 語意審查後的 NPC 回覆、63 次由 LLM 風險分類觸發受控狀態政策，`pre_generation_guard` 為 0；93 次都先命中專屬 LoRA 並進行語意審查，平均 2.97 秒、p95 6.17 秒。這是整體系統品質，不等於原始 LoRA 單獨達成 100%。2026-12-01 校機 Docker 內後端 **575 個測試通過**；八份作者資料可非破壞性匯出為 3,470 筆、3,507 個正式 assistant 目標（排除隔離清單 7 筆），維塔與維達利亞已依標準化副本重訓，詳見 [訓練資料契約](training/README.md)。
 
 ```bash
 # SSH 進校機後：後端、故事與 Gateway 測試
