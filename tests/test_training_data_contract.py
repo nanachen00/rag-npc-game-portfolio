@@ -184,7 +184,7 @@ def test_all_author_datasets_export_and_validate_without_rewriting_sources(
     assert set(path.name for path in tmp_path.glob("*.jsonl")) == set(
         DATASET_FILENAMES.values()
     )
-    assert (expected_rows, expected_targets) == (3430, 3467)
+    assert (expected_rows, expected_targets) == (3470, 3507)
 
 
 def test_quarantine_refuses_changed_source_before_export(tmp_path: Path, monkeypatch) -> None:
