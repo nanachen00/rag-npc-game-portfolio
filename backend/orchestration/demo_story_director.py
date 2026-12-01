@@ -62,6 +62,29 @@ def classify_veta_answer(
     return matches[0] if len(matches) == 1 else None
 
 
+VETA_ANSWER_LABEL_PREFIX = "回答維塔："
+
+
+def veta_answer_candidates(action: PlayerAction, state: GameState) -> tuple[DemoStoryChoiceDefinition, ...]:
+    """關鍵詞聽不出答案時，交給敘事 AI 判斷的候選：只有目前這一題的固定答案。
+
+    最後一題決定結局、無法反悔，不交給 AI 推測；提問也不算回答。
+    """
+
+    if (
+        action.action_mode != "dialogue"
+        or action.target_npc_id != "veta"
+        or state.current_scene_id != "veta_source"
+        or state.story_progress.node_id not in {"veta_question_one", "veta_question_two"}
+        or _QUESTION_PATTERN.search(action.message.strip())
+    ):
+        return ()
+    return tuple(
+        choice for choice in available_demo_story_choices(state)
+        if choice.choice_id in VETA_ANSWER_PHRASES
+    )
+
+
 def veta_followup_proposal(action: PlayerAction, state: GameState) -> StoryProposal | None:
     """玩家對維塔的陳述聽不出答案時，維塔追問；會更新 state 裡的追問次數。
 
