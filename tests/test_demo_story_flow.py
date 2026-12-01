@@ -419,6 +419,22 @@ def test_every_authored_story_edge_is_playable_end_to_end(tmp_path) -> None:
             "decline_dust_return_token", "return_to_minglin_for_veta", "enter_veta_source",
             "veta_q1_recurring_life", "veta_q2_release", "choose_long_sleep",
         ),
+        "alan-second-after-book": (
+            *_TO_BORDER_RESOLUTION, "border_help_both", "return_after_border_choice",
+            "enter_memory_library_with_map", "inspect_life_death_book",
+            "confront_alan_after_truth_a", "inspect_archive_after_alan",
+            "seek_menmesvento_after_truths", "decline_dust_return_token",
+            "return_to_minglin_for_veta", "enter_veta_source",
+            "veta_q1_recurring_life", "veta_q2_release", "choose_long_sleep",
+        ),
+        "alan-second-after-archive": (
+            *_TO_BORDER_RESOLUTION, "border_help_both", "return_after_border_choice",
+            "enter_memory_library_with_map", "inspect_invasion_archive",
+            "confront_alan_after_truth_b", "verify_life_death_book_after_alan",
+            "seek_menmesvento_after_truths", "decline_dust_return_token",
+            "return_to_minglin_for_veta", "enter_veta_source",
+            "veta_q1_recurring_life", "veta_q2_release", "choose_long_sleep",
+        ),
     }
     expected_edges = {
         (choice.choice_id, choice.source_node_id, choice.source_scene_id)
@@ -443,7 +459,10 @@ def test_every_authored_story_edge_is_playable_end_to_end(tmp_path) -> None:
         # 新夢要靠對話累積的關係值；塵歸另有固定立場路線。
         and choice.choice_id != "choose_new_dream"
         # A pre-fix saved session may still be in the library after Truth A.
-        and not (choice.source_node_id == "memory_truth_a" and choice.source_scene_id == "memory_library")
+        and not (
+            choice.source_node_id in {"memory_truth_a", "memory_truth_ac"}
+            and choice.source_scene_id == "memory_library"
+        )
     }
     visited_edges: set[tuple[str, str, str]] = {
         ("meet_andre", "minglin_arrival", "minglin"),

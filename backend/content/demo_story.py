@@ -675,6 +675,23 @@ DEMO_STORY_CHOICES: tuple[DemoStoryChoiceDefinition, ...] = (
         phase_turns_min=15, rule_event_id="Truth_B",
         reveal_clue_ids=("truth_b_invasion_record",),
     ),
+    _choice(
+        "confront_alan_after_truth_a", "memory_truth_a", "liuchen_valley",
+        "追問艾倫的異常通訊", "我已看見生死簿上的空白頁，現在追問艾倫隱瞞了什麼。",
+        "觀測者艾倫承認：外界的技術神權評議會把維塔維持的世界當成可長期保存意識的資料系統，而你的進入重新啟動了被壓住的因果衝突。",
+        "memory_truth_ac", "兩份相合的真相",
+        rule_event_id="Truth_C", reveal_clue_ids=("truth_c_alan_transmission",),
+        speaker_npc_id="alan",
+    ),
+    _choice(
+        "inspect_archive_after_alan", "memory_truth_ac", "liuchen_valley",
+        "回圖書館查入侵紀錄", "我帶著生死簿的空白頁與艾倫的通訊，返回記憶圖書館查第一次入侵紀錄。",
+        "藏庫紀錄中的入侵者與你後頸的接縫完全一致。空白不是遺漏，而是你來自這個輪迴之外的證據。",
+        "memory_truths_complete", "真相三：第一次入侵",
+        action_mode=ActionMode.MOVEMENT, destination_scene_id="memory_library",
+        unlock_scene_ids=("memory_library",), special_scene_transition=True,
+        rule_event_id="Truth_B", reveal_clue_ids=("truth_b_invasion_record",),
+    ),
     # Old saves may already be at this node in the library. Let them finish
     # without re-awarding Truth A or changing the established scene history.
     _choice(
@@ -685,12 +702,44 @@ DEMO_STORY_CHOICES: tuple[DemoStoryChoiceDefinition, ...] = (
         rule_event_id="Truth_B", reveal_clue_ids=("truth_b_invasion_record",),
     ),
     _choice(
+        "confront_alan_after_truth_a", "memory_truth_a", "memory_library",
+        "追問艾倫的異常通訊", "我已看見生死簿上的空白頁，現在追問艾倫隱瞞了什麼。",
+        "觀測者艾倫承認：外界的技術神權評議會把維塔維持的世界當成可長期保存意識的資料系統，而你的進入重新啟動了被壓住的因果衝突。",
+        "memory_truth_ac", "兩份相合的真相",
+        rule_event_id="Truth_C", reveal_clue_ids=("truth_c_alan_transmission",),
+        speaker_npc_id="alan",
+    ),
+    _choice(
+        "inspect_archive_after_alan", "memory_truth_ac", "memory_library",
+        "對照千年前的入侵紀錄", "我帶著生死簿的空白頁與艾倫的通訊，查閱藏庫裡的第一次入侵紀錄。",
+        "藏庫紀錄中的入侵者與你後頸的接縫完全一致。空白不是遺漏，而是你來自這個輪迴之外的證據。",
+        "memory_truths_complete", "真相三：第一次入侵",
+        rule_event_id="Truth_B", reveal_clue_ids=("truth_b_invasion_record",),
+    ),
+    _choice(
         "inspect_life_death_book", "memory_truth_b", "memory_library",
         "請門梅司文托驗證紀錄", "我帶著入侵紀錄前往流塵谷，請門梅司文托親自查生死簿。",
         "門梅司文托親手翻開生死簿，讓你看見對應自己的那一頁只有空白。你確實不在這個世界原有的循環裡。",
         "memory_truth_ab", "兩份相合的真相",
         action_mode=ActionMode.MOVEMENT, destination_scene_id="liuchen_valley",
         special_scene_transition=True,
+        rule_event_id="Truth_A", reveal_clue_ids=("truth_a_blank_page",),
+    ),
+    _choice(
+        "confront_alan_after_truth_b", "memory_truth_b", "memory_library",
+        "追問艾倫的異常通訊", "我已看見千年前的入侵紀錄，現在追問艾倫隱瞞了什麼。",
+        "觀測者艾倫承認：外界的技術神權評議會把維塔維持的世界當成可長期保存意識的資料系統，而你的進入重新啟動了被壓住的因果衝突。",
+        "memory_truth_bc", "兩份相合的真相",
+        rule_event_id="Truth_C", reveal_clue_ids=("truth_c_alan_transmission",),
+        speaker_npc_id="alan",
+    ),
+    _choice(
+        "verify_life_death_book_after_alan", "memory_truth_bc", "memory_library",
+        "請門梅司文托驗證生死簿", "我帶著入侵紀錄與艾倫的通訊前往流塵谷，請門梅司文托親自查生死簿。",
+        "門梅司文托親手翻開生死簿，讓你看見對應自己的那一頁只有空白。你確實不在這個世界原有的循環裡。",
+        "memory_truths_complete", "真相三：無名者",
+        action_mode=ActionMode.MOVEMENT, destination_scene_id="liuchen_valley",
+        unlock_scene_ids=("liuchen_valley",), special_scene_transition=True,
         rule_event_id="Truth_A", reveal_clue_ids=("truth_a_blank_page",),
     ),
     _choice(

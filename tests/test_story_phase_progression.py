@@ -222,3 +222,46 @@ def test_timed_truth_routes_keep_the_main_story_playable(
             _submit(client, state.session_id, choice_id)
         ended = client.portal.call(app.state.game_orchestrator.get_state, state.session_id)
         assert ended.final_ending == "長眠"
+
+
+@pytest.mark.parametrize(
+    "truth_route",
+    [
+        ("inspect_life_death_book", "confront_alan_after_truth_a", "inspect_archive_after_alan"),
+        ("inspect_invasion_archive", "confront_alan_after_truth_b", "verify_life_death_book_after_alan"),
+    ],
+)
+def test_alan_truth_can_be_second_and_still_reach_an_ending(tmp_path, truth_route: tuple[str, ...]) -> None:
+    app = create_app(f"sqlite+aiosqlite:///{tmp_path / 'truth-order.db'}")
+    state = GameState(
+        session_id="truth-order", story_phase=StoryPhase.ACT3_FREEDOM,
+        current_scene_id="memory_library",
+    )
+    state.story_progress.node_id = "memory_library_arrival"
+    state.story_progress.unlocked_scene_ids.extend(["memory_library", "liuchen_valley"])
+
+    with TestClient(app) as client:
+        client.portal.call(app.state.game_orchestrator._repository.create_or_get_session, state)
+        opening_choices = client.get("/api/game/truth-order/choices").json()
+        assert all(not choice["choice_id"].startswith("confront_alan_after_truth") for choice in opening_choices)
+
+        for index, choice_id in enumerate(truth_route, start=1):
+            _submit(client, state.session_id, choice_id)
+            progressed = client.portal.call(app.state.game_orchestrator.get_state, state.session_id)
+            assert progressed.truth_level == index
+
+        completed = client.portal.call(app.state.game_orchestrator.get_state, state.session_id)
+        assert completed.story_progress.node_id == "memory_truths_complete"
+        assert all(completed.flags[f"truth_{truth}_unlocked"] for truth in "abc")
+        assert {
+            "truth_a_blank_page", "truth_b_invasion_record", "truth_c_alan_transmission"
+        }.issubset(completed.story_progress.public_clue_ids)
+
+        for choice_id in (
+            "seek_menmesvento_after_truths", "decline_dust_return_token",
+            "return_to_minglin_for_veta", "enter_veta_source",
+            "veta_q1_each_life", "veta_q2_remember", "choose_long_sleep",
+        ):
+            _submit(client, state.session_id, choice_id)
+        ended = client.portal.call(app.state.game_orchestrator.get_state, state.session_id)
+        assert ended.final_ending == "長眠"
