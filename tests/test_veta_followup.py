@@ -154,7 +154,7 @@ async def _veta_turn(tmp_path, node_id: str, message: str, judge):
 async def test_narrative_ai_classifies_an_answer_keywords_miss(tmp_path) -> None:
     judge = StubJudge(event_done="回答維塔：生命因只有一次而珍貴", axis=5)
 
-    _, stored = await _veta_turn(tmp_path, "veta_question_one", "人生要是可以一直重新開始，那還有什麼好在乎的", judge)
+    _, stored = await _veta_turn(tmp_path, "veta_question_one", "人生要是可以一直重新開始，就沒有一刻值得在乎了", judge)
 
     assert judge.requests[0].legal_event_labels == ["回答維塔：生命因只有一次而珍貴", "回答維塔：延續本身也有價值"]
     assert stored.story_progress.node_id == "veta_question_two"
