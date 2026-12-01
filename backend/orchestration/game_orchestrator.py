@@ -32,6 +32,7 @@ from backend.orchestration.demo_story_director import (
     build_demo_story_proposal,
     match_typed_story_dialogue,
     story_choice_action_matches,
+    veta_followup_proposal,
 )
 from backend.schemas.api_response import GameTurnResponse, NarrativeAIResponse
 from backend.schemas.game_state import GameState, PlayerState, StoryPhase
@@ -235,13 +236,15 @@ class GameOrchestrator:
             confirmed_choice_id = typed_choice.choice_id if typed_choice else None
             _, turn_guidance = await self._public_turn_guidance(state)
             inferred_choice = None
-            if typed_choice is None and action.action_mode == ActionMode.DIALOGUE:
+            # 規格 v3：對維塔的回答聽不出是哪個選項時，維塔追問（最多兩次）
+            followup = veta_followup_proposal(action, state) if typed_choice is None else None
+            if followup is None and typed_choice is None and action.action_mode == ActionMode.DIALOGUE:
                 # 規格 v3 每回合流程 3～5：敘事 AI 先判讀、程式套用數值，
                 # NPC 再依更新後的狀態說話。固定選項的數值仍由事件表決定。
                 state, inferred_choice = await self._apply_narrative_judgement(action, state, turn_guidance)
                 if inferred_choice:
                     confirmed_choice_id = inferred_choice.choice_id
-            proposal = (
+            proposal = followup or (
                 build_demo_story_proposal(action, state, typed_choice or inferred_choice)
                 if typed_choice or inferred_choice else await self._story_planner.propose(
                     action,

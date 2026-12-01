@@ -5,7 +5,7 @@ They only combine facts already present in the supplied story background; every
 state change still passes through the normal proposal resolver.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from backend.content.characters import CHARACTER_PROFILES, npc_is_present
 from backend.content.npc_dialogue import NPC_DIALOGUE_CHOICES
@@ -1498,6 +1498,52 @@ def _act3_limit_exit_definition(node_id: str, scene_id: str) -> DemoStoryChoiceD
     )
 
 
+# 規格 v3 真相時間保底（真相 A 第二階段 30 回合、真相 B 第三階段 15 回合、真相 C 20 回合）：
+# 時間到了，保底事件跟著玩家走，不必回到鳴霖、流塵谷或圖書館的特定場景才出現。
+TRUTH_FALLBACK_CHOICE_IDS = (
+    "menmesvento_truth_fallback",
+    "follow_syra_to_invasion_archive",
+    "question_alan_after_interference",
+)
+
+
+def _truth_fallback_clone(base: DemoStoryChoiceDefinition, scene_id: str) -> DemoStoryChoiceDefinition:
+    clone = replace(base, source_scene_id=scene_id)
+    if clone.destination_scene_id == scene_id:
+        # 玩家已在目的地，就地發生，不必換場景
+        clone = replace(clone, action_mode=ActionMode.INTERACTION, destination_scene_id=None, special_scene_transition=False)
+    return clone
+
+
+def truth_fallback_choices(
+    state: GameState,
+    available: tuple[DemoStoryChoiceDefinition, ...] = (),
+) -> tuple[DemoStoryChoiceDefinition, ...]:
+    """在目前劇情節點的任何場景提供真相時間保底；條件與原本的保底選項相同。"""
+
+    if state.game_status != "active" or state.current_scene_id == "veta_source":
+        return ()
+    node_id = state.story_progress.node_id
+    scene_id = state.current_scene_id
+    present = {choice.choice_id for choice in available}
+    completed = set(state.story_progress.completed_choice_ids)
+    result: list[DemoStoryChoiceDefinition] = []
+    for choice_id in TRUTH_FALLBACK_CHOICE_IDS:
+        authored = [
+            choice for choice in DEMO_STORY_CHOICES
+            if choice.choice_id == choice_id and choice.source_node_id == node_id
+        ]
+        # 原本就在這個場景的保底交給一般流程，不重複
+        if not authored or choice_id in present or any(choice.source_scene_id == scene_id for choice in authored):
+            continue
+        if choice_id in MENMESVENTO_DOOR_CHOICE_IDS and menmesvento_door_closed(state):
+            continue
+        clone = _truth_fallback_clone(authored[0], scene_id)
+        if _choice_conditions_met(clone, state, completed):
+            result.append(clone)
+    return tuple(result)
+
+
 def available_demo_story_choices(state: GameState) -> tuple[DemoStoryChoiceDefinition, ...]:
     """Return choices valid for the authoritative story position."""
 
@@ -1563,7 +1609,11 @@ def available_demo_story_choices(state: GameState) -> tuple[DemoStoryChoiceDefin
     item_support = tuple(choice for choice in available if choice.choice_id in ITEM_SUPPORT_CHOICE_IDS)
     main_choices = tuple(choice for choice in available if choice.choice_id not in ITEM_SUPPORT_CHOICE_IDS)
     # 階段三滿回合的脫出口與門梅司文托的回頭路一定要顯示，不能被一般選項的數量上限擠掉
-    exit_choices = (*act3_limit_exit_choices(state), *menmesvento_recovery_choices(state, available))
+    exit_choices = (
+        *act3_limit_exit_choices(state),
+        *menmesvento_recovery_choices(state, available),
+        *truth_fallback_choices(state, available),
+    )
     # This hub can hold several independent Act 3 events at once. Truncating
     # here makes later events unreachable when their conditions overlap.
     if state.story_progress.node_id in {"veta_route_ready", "demo_complete"}:
@@ -1616,6 +1666,11 @@ def find_demo_story_choice_definition(
     if choice_id == ACT3_LIMIT_EXIT_CHOICE_ID:
         # 脫出口不屬於固定節點，可從階段三任何場景出發
         return _act3_limit_exit_definition("", source_scene_id)
+    if choice_id in TRUTH_FALLBACK_CHOICE_IDS:
+        authored = [choice for choice in DEMO_STORY_CHOICES if choice.choice_id == choice_id]
+        same_scene = next((choice for choice in authored if choice.source_scene_id == source_scene_id), None)
+        # 跟著玩家走的保底從其他場景出發
+        return same_scene or (_truth_fallback_clone(authored[0], source_scene_id) if authored else None)
     return next(
         (
             choice
