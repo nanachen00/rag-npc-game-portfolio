@@ -32,6 +32,8 @@ from backend.orchestration.demo_story_director import (
     build_demo_story_proposal,
     match_typed_story_dialogue,
     story_choice_action_matches,
+    VETA_ANSWER_LABEL_PREFIX,
+    veta_answer_candidates,
     veta_followup_proposal,
 )
 from backend.schemas.api_response import GameTurnResponse, NarrativeAIResponse
@@ -236,8 +238,14 @@ class GameOrchestrator:
             confirmed_choice_id = typed_choice.choice_id if typed_choice else None
             _, turn_guidance = await self._public_turn_guidance(state)
             inferred_choice = None
-            # 規格 v3：對維塔的回答聽不出是哪個選項時，維塔追問（最多兩次）
-            followup = veta_followup_proposal(action, state) if typed_choice is None else None
+            # 規格 v3：對維塔的回答，關鍵詞聽不出時先請敘事 AI 依語意歸類；
+            # 仍聽不出才由維塔追問（最多兩次）
+            followup = None
+            if typed_choice is None:
+                typed_choice = await self._judge_veta_answer(action, state, turn_guidance)
+                confirmed_choice_id = typed_choice.choice_id if typed_choice else None
+            if typed_choice is None:
+                followup = veta_followup_proposal(action, state)
             if followup is None and typed_choice is None and action.action_mode == ActionMode.DIALOGUE:
                 # 規格 v3 每回合流程 3～5：敘事 AI 先判讀、程式套用數值，
                 # NPC 再依更新後的狀態說話。固定選項的數值仍由事件表決定。
@@ -310,6 +318,45 @@ class GameOrchestrator:
             raise SessionNotFoundError(str(exc)) from exc
         except PersistentStateVersionConflictError as exc:
             raise StateVersionConflictError(exc.expected, exc.actual) from exc
+
+    async def _judge_veta_answer(
+        self,
+        action: PlayerAction,
+        state: GameState,
+        turn_guidance: TurnGuidance,
+    ) -> DemoStoryChoiceDefinition | None:
+        """請敘事 AI 從維塔這一題的固定答案中挑一個；只用來選答案，不套用任何數值。
+
+        沒有設定敘事 AI、呼叫失敗或沒有通過第二輪審查時回傳 None，改由維塔追問。
+        """
+
+        candidates = veta_answer_candidates(action, state)
+        if not candidates or self.narrative_judge is None:
+            return None
+        labels = {f"{VETA_ANSWER_LABEL_PREFIX}{choice.label}": choice for choice in candidates}
+        target = state.npc_states.get("veta")
+        request = NarrativeAIRequest(
+            player_message=action.message,
+            target_npc_id="veta",
+            target_npc_name=target.name if target else None,
+            scene_id=state.current_scene_id,
+            scene_name=turn_guidance.scene_name,
+            story_phase=state.story_phase,
+            axis=state.axis,
+            usurp=state.usurp,
+            truth_level=state.truth_level,
+            relations={},
+            legal_event_labels=list(labels),
+        )
+        try:
+            judgement = await self.narrative_judge.judge(request)
+        except Exception:  # noqa: BLE001 - fall back to Veta's follow-up question
+            logger.warning("Narrative AI unavailable for Veta's question; asking again", exc_info=True)
+            return None
+        judgement = ActionValidator.validate_narrative_response(judgement, allowed_events=list(labels))
+        if judgement.event_reviewed and judgement.event_done in labels:
+            return labels[judgement.event_done]
+        return None
 
     async def _apply_narrative_judgement(
         self,
