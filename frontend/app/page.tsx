@@ -80,7 +80,6 @@ type SpeechRecognitionConstructor = new () => BrowserSpeechRecognition;
 
 const conversationKey = (id: string) => `vidalia-conversation:${id}`;
 const CONVERSATION_FORMAT_VERSION = 3;
-const CONTROLS_GUIDE_SEEN_KEY = "rag-npc-game-controls-guide-seen-v1";
 const legacyInvalidNpcDialogue = [
   "一般日常對話交流，數值與狀態無顯著偏向",
   "這卷古籍記錄了生死輪迴的奧秘",
@@ -237,7 +236,6 @@ export default function Home() {
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
   const [helpOpen, setHelpOpen] = useState(false);
-  const [firstTimeGuide, setFirstTimeGuide] = useState(false);
   const [worldMapOpen, setWorldMapOpen] = useState(false);
   const [journalOpen, setJournalOpen] = useState(false);
   const [acquiredItems, setAcquiredItems] = useState<PlayerItem[]>([]);
@@ -266,14 +264,6 @@ export default function Home() {
 
   const closeIntro = useCallback(() => {
     setIntroOpen(false);
-    let guideWasSeen = false;
-    try {
-      guideWasSeen = window.localStorage.getItem(CONTROLS_GUIDE_SEEN_KEY) === "1";
-    } catch { /* Show the guide when browser storage is unavailable. */ }
-    if (!guideWasSeen) {
-      setFirstTimeGuide(true);
-      setHelpOpen(true);
-    }
   }, []);
 
   useEffect(() => {
@@ -966,8 +956,7 @@ export default function Home() {
           <div className="game-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setHelpOpen(false); }}>
             <section className="game-overlay-card help-card" role="dialog" aria-modal="true" aria-label="操作說明">
               <button type="button" className="overlay-close" onClick={() => setHelpOpen(false)} aria-label="關閉說明">✕</button>
-              <span className="overlay-rune">✧</span><h2>{firstTimeGuide ? "第一次遊玩・操作指南" : "旅人指南"}</h2>
-              {firstTimeGuide && <p className="first-guide-note">從屏障裂隙醒來後，先跟著目前任務收集異常線索，與遇見的人交談。遊戲會提供可做的行動；自由對話可表達想法，不需要猜通關關鍵字。</p>}
+              <span className="overlay-rune">✧</span><h2>旅人指南</h2>
               <div className="current-guidance" aria-label="目前劇情引導">
                 <h3>現在要做什麼</h3>
                 <p>{navigation?.objective ?? "走近人物或地標，查看目前可做的事。"}</p>
@@ -976,13 +965,7 @@ export default function Home() {
                 {hasTravelChoices && <button type="button" onClick={() => { setHelpOpen(false); setWorldMapOpen(true); }}>開啟旅途地圖</button>}
               </div>
               <dl><div><dt>移動</dt><dd>左鍵點道路，或使用 WASD／方向鍵；手機可用畫面上的方向按鈕。</dd></div><div><dt>互動</dt><dd>點人物會自動走近並開啟對話；點地標可調查，靠近後也可按 E 互動。</dd></div><div><dt>旅途地圖</dt><dd>點左上角地圖或按 M 查看各地與可走路線；青色光點是目前位置，目的地依劇情逐步開放。</dd></div><div><dt>手記道具</dt><dd>按 J 或點右上「手記」查看調查線索與背包。道具可使用時，會在道具旁出現「使用」按鈕；使用結果會記入手記。</dd></div><div><dt>縮放</dt><dd>滑鼠滾輪或右側 ＋／－；手機可雙指縮放。點倍率可恢復全景。</dd></div><div><dt>轉身</dt><dd>右鍵點想面對的方向，或按 Q／R 原地轉身；手機可用 ↶／↷。</dd></div><div><dt>音樂</dt><dd>右上角按鈕可播放或關閉背景音樂。</dd></div><div><dt>說明</dt><dd>按 H 或點任務框內的「?」可重看本指南；按 Esc 關閉目前視窗。</dd></div></dl>
-              <div className="overlay-actions"><button type="button" className="secondary-button" onClick={() => { setHelpOpen(false); setIntroOpen(true); }}>重看序章</button><button type="button" onClick={() => {
-                if (firstTimeGuide) {
-                  try { window.localStorage.setItem(CONTROLS_GUIDE_SEEN_KEY, "1"); } catch { /* The in-game help button remains available. */ }
-                  setFirstTimeGuide(false);
-                }
-                setHelpOpen(false);
-              }}>{firstTimeGuide ? "開始探索" : "繼續探索"}</button></div>
+              <div className="overlay-actions"><button type="button" className="secondary-button" onClick={() => { setHelpOpen(false); setIntroOpen(true); }}>重看前導</button><button type="button" onClick={() => setHelpOpen(false)}>繼續探索</button></div>
             </section>
           </div>
         )}
@@ -996,7 +979,7 @@ export default function Home() {
           </div>
         )}
 
-        {introOpen && <StoryIntro onComplete={closeIntro} />}
+        {introOpen && <StoryIntro onComplete={closeIntro} musicPlaying={music.playing} onToggleMusic={() => { void music.toggle(); }} />}
       </section>
     </main>
   );
