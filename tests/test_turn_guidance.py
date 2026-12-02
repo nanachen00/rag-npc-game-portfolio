@@ -103,7 +103,7 @@ def test_free_model_turn_receives_current_objective_and_legal_actions(tmp_path) 
 
     assert response.status_code == 200, response.text
     assert response.json()["story"]["dialogue"][0]["text"].startswith("先前往命脈之泉")
-    guidance = gateway.requests[0].turn_guidance
+    guidance = gateway.requests[-1].turn_guidance
     assert guidance.scene_name == "平衡議會"
     assert "命脈之泉" in guidance.objective
     labels = [action.label for action in guidance.available_actions]

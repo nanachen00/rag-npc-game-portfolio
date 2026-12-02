@@ -180,9 +180,10 @@ def match_typed_story_dialogue(action: PlayerAction, state: GameState) -> DemoSt
     if exact_choice:
         return exact_choice
 
-    # During the two authored introductions, natural text is still the same
-    # story beat as the visible shortcut. This lets the player answer Andre or
-    # Vidalia naturally without allowing the turn to skip the opening route.
+    # The opening beat is advanced by natural conversation because the UI
+    # hides the redundant authored shortcut. The orchestrator still generates
+    # the NPC's spoken reply through the configured model; only progression is
+    # taken from this authored choice.
     opening_choice_ids = {
         ("minglin_arrival", "andre"): "meet_andre",
         ("minglin_council", "vidalia"): "meet_vidalia",

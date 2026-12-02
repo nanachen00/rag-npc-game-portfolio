@@ -513,7 +513,7 @@ def test_next_model_turn_receives_committed_memory_and_commitment(tmp_path) -> N
 
         async def generate_story(self, request):
             self.requests.append(request)
-            if len(self.requests) == 1:
+            if request.action_message == "我答應帶回地圖碎片":
                 return {
                     "intent_summary": "Record the player's explicit promise.",
                     "npc_dialogue": [{"text": "我會記得你的承諾。"}],
@@ -573,8 +573,12 @@ def test_next_model_turn_receives_committed_memory_and_commitment(tmp_path) -> N
 
     assert first.status_code == 200
     assert second.status_code == 200
-    assert len(gateway.requests) == 2
-    next_context = gateway.requests[1].target_context
+    relevant_requests = [
+        request for request in gateway.requests
+        if request.action_message in {"我答應帶回地圖碎片", "你還記得嗎？"}
+    ]
+    assert len(relevant_requests) == 2
+    next_context = relevant_requests[1].target_context
     assert [item.summary for item in next_context.active_commitments] == [
         "玩家答應帶回地圖碎片。"
     ]
@@ -598,7 +602,7 @@ def test_dynamic_quest_is_offered_persisted_and_carried_forward(tmp_path) -> Non
 
         async def generate_story(self, request):
             self.requests.append(request)
-            if len(self.requests) == 1:
+            if request.action_message == "有什麼需要幫忙？":
                 return {
                     "intent_summary": "Offer a generated quest without auto-accepting it.",
                     "npc_dialogue": [{"text": "你願意替我找回泉邊的地圖碎片嗎？"}],
@@ -663,6 +667,6 @@ def test_dynamic_quest_is_offered_persisted_and_carried_forward(tmp_path) -> Non
     assert quests.status_code == 200
     assert quests.json()[0]["title"] == "尋回地圖碎片"
     assert quests.json()[0]["status"] == "offered"
-    assert [item.title for item in gateway.requests[1].target_context.active_quests] == [
+    assert [item.title for item in gateway.requests[-1].target_context.active_quests] == [
         "尋回地圖碎片"
     ]

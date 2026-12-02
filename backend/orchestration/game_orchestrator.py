@@ -19,6 +19,7 @@ from backend.database.repository import (
     action_request_digest,
 )
 from backend.generation.gateway import TurnGuidance
+from backend.generation.planner import GatewayStoryPlanner, StoryGenerationUnavailableError
 from backend.modules.action_validator import ActionValidator
 from backend.modules.proposal_resolver import ProposalResolution, ProposalResolver
 from backend.rules.state_rules import DIALOGUE_RELATION_NPCS, StateRules
@@ -226,6 +227,14 @@ class GameOrchestrator:
             if story_choice and story_choice_action_matches(action, story_choice):
                 confirmed_choice_id = story_choice.choice_id
                 proposal = build_demo_story_proposal(action, state, story_choice)
+                proposal = await self._replace_authored_npc_dialogue(
+                    action,
+                    parsed_action,
+                    state,
+                    turn_guidance,
+                    story_choice,
+                    proposal,
+                )
             else:
                 proposal = await self._story_planner.propose(
                     action,
@@ -252,15 +261,26 @@ class GameOrchestrator:
                 state, inferred_choice = await self._apply_narrative_judgement(action, state, turn_guidance)
                 if inferred_choice:
                     confirmed_choice_id = inferred_choice.choice_id
-            proposal = followup or (
-                build_demo_story_proposal(action, state, typed_choice or inferred_choice)
-                if typed_choice or inferred_choice else await self._story_planner.propose(
+            authored_choice = typed_choice or inferred_choice
+            if followup is not None:
+                proposal = followup
+            elif authored_choice:
+                proposal = build_demo_story_proposal(action, state, authored_choice)
+                proposal = await self._replace_authored_npc_dialogue(
+                    action,
+                    parsed_action,
+                    state,
+                    turn_guidance,
+                    authored_choice,
+                    proposal,
+                )
+            else:
+                proposal = await self._story_planner.propose(
                     action,
                     parsed_action,
                     state.model_copy(deep=True),
                     turn_guidance,
                 )
-            )
         self._validate_proposal_envelope(proposal, state)
         resolution = self._proposal_resolver.resolve(state, proposal, allow_scene_configuration=action.action_mode == ActionMode.SCENE_COMMAND, confirmed_choice_id=confirmed_choice_id)
         if action.target_npc_id in resolution.updated_state.npc_states and any(
@@ -357,6 +377,55 @@ class GameOrchestrator:
         if judgement.event_reviewed and judgement.event_done in labels:
             return labels[judgement.event_done]
         return None
+
+    async def _replace_authored_npc_dialogue(
+        self,
+        action: PlayerAction,
+        parsed_action: ParsedAction,
+        state: GameState,
+        turn_guidance: TurnGuidance,
+        choice: DemoStoryChoiceDefinition,
+        authored_proposal: StoryProposal,
+    ) -> StoryProposal:
+        """Generate spoken NPC lines while preserving backend-authored effects."""
+
+        if action.action_mode != ActionMode.DIALOGUE or not isinstance(self._story_planner, GatewayStoryPlanner):
+            return authored_proposal
+        npc_id = choice.speaker_npc_id or choice.target_npc_id or action.target_npc_id
+        if not npc_id:
+            return authored_proposal
+
+        generation_action = action
+        generation_parsed_action = parsed_action
+        if action.target_npc_id != npc_id:
+            generation_action = action.model_copy(update={"target_npc_id": npc_id})
+            generation_parsed_action = parsed_action.model_copy(
+                update={"target_ids": list(dict.fromkeys([*parsed_action.target_ids, npc_id]))}
+            )
+        generated = await self._story_planner.propose(
+            generation_action,
+            generation_parsed_action,
+            state.model_copy(deep=True),
+            turn_guidance,
+        )
+        npc_lines = [
+            line
+            for line in generated.proposed_dialogue
+            if line.speaker_type == SpeakerType.NPC and line.speaker_id == npc_id
+        ]
+        if not npc_lines:
+            raise StoryGenerationUnavailableError("npc_dialogue_missing", 0)
+
+        authored_narration = [
+            line for line in authored_proposal.proposed_dialogue
+            if line.speaker_type != SpeakerType.NPC
+        ]
+        available_npc_lines = max(1, 3 - len(authored_narration))
+        return authored_proposal.model_copy(
+            update={
+                "proposed_dialogue": [*npc_lines[:available_npc_lines], *authored_narration][:3]
+            }
+        )
 
     async def _apply_narrative_judgement(
         self,
@@ -473,6 +542,7 @@ class GameOrchestrator:
         # locations.
         opening_dialogue_targets = {
             "minglin_arrival": "andre",
+            "minglin_path_open": "andre",
             "minglin_council": "vidalia",
             "minglin_orientation": "vidalia",
         }
