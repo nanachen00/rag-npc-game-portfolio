@@ -9,9 +9,7 @@ import StoryIntro from "../components/StoryIntro";
 import AlanHud from "../components/AlanHud";
 import { playAlanCue } from "../lib/alan-audio";
 import {
-  CHARACTER_VOICE_PROFILES,
   resolveCharacterVoiceId,
-  selectCharacterVoice,
   type CharacterVoiceId,
 } from "../lib/character-voice";
 import { getSceneMusic } from "../lib/scene-music";
@@ -21,6 +19,7 @@ import {
   ApiRequestError,
   DEFAULT_SCENE_VISUAL_PROFILE,
   GAME_SESSION_STORAGE_KEY,
+  requestAudio,
   requestJson,
   type Capabilities,
   type GameStateSummary,
@@ -194,22 +193,6 @@ const previewScene: PlayerScene = {
   canon_status: "confirmed",
 };
 
-function createCharacterUtterance(
-  text: string,
-  characterId: CharacterVoiceId,
-  voices: readonly SpeechSynthesisVoice[],
-) {
-  const profile = CHARACTER_VOICE_PROFILES[characterId];
-  const utterance = new SpeechSynthesisUtterance(text);
-  utterance.lang = profile.lang;
-  utterance.rate = profile.rate;
-  utterance.pitch = profile.pitch;
-  utterance.volume = profile.volume;
-  const selectedVoice = selectCharacterVoice(voices, characterId);
-  if (selectedVoice) utterance.voice = selectedVoice;
-  return utterance;
-}
-
 export default function Home() {
   const [introOpen, setIntroOpen] = useState(true);
   const [profiles, setProfiles] = useState<Record<NpcId, CharacterProfile>>({
@@ -230,7 +213,9 @@ export default function Home() {
   const [speaking, setSpeaking] = useState(false);
   const [lastNpcSpeech, setLastNpcSpeech] = useState("");
   const [lastNpcVoiceId, setLastNpcVoiceId] = useState<CharacterVoiceId>("andre");
-  const [speechVoices, setSpeechVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const voiceAudioRef = useRef<HTMLAudioElement | null>(null);
+  const voiceObjectUrlRef = useRef<string | null>(null);
+  const voiceAbortRef = useRef<AbortController | null>(null);
   const [busy, setBusy] = useState(false);
   const [initializing, setInitializing] = useState(true);
   const [ready, setReady] = useState(false);
@@ -303,7 +288,9 @@ export default function Home() {
   const uniqueChoices = candidateChoices.filter((choice, index) =>
     candidateChoices.findIndex(other => other.choice_id === choice.choice_id) === index
   );
-  const visibleChoices = uniqueChoices;
+  const visibleChoices = minglinOpeningAndre && storyNode === "minglin_arrival" && activeNpcId === "andre"
+    ? uniqueChoices.filter(choice => choice.choice_id !== "meet_andre")
+    : uniqueChoices;
   const guidedChoices = (playerChoices.some(choice => choice.story_choice_id)
     ? playerChoices.filter(choice => choice.story_choice_id)
     : playerChoices).slice(0, 3);
@@ -369,20 +356,13 @@ export default function Home() {
       webkitSpeechRecognition?: SpeechRecognitionConstructor;
     };
     setVoiceSupported(Boolean(speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition));
-    const supportsTts = "speechSynthesis" in window;
-    setTtsSupported(supportsTts);
-    const refreshVoices = () => setSpeechVoices(window.speechSynthesis.getVoices());
-    if (supportsTts) {
-      refreshVoices();
-      window.speechSynthesis.addEventListener("voiceschanged", refreshVoices);
-    }
+    setTtsSupported(typeof Audio !== "undefined");
     void initialize(id);
     return () => {
       recognitionRef.current?.stop();
-      if (supportsTts) {
-        window.speechSynthesis.removeEventListener("voiceschanged", refreshVoices);
-        window.speechSynthesis.cancel();
-      }
+      voiceAbortRef.current?.abort();
+      voiceAudioRef.current?.pause();
+      if (voiceObjectUrlRef.current) URL.revokeObjectURL(voiceObjectUrlRef.current);
     };
   }, []);
 
@@ -393,7 +373,11 @@ export default function Home() {
   const speakAlanMessage = useCallback((hud: AlanHudState | null | undefined) => {
     if (!hud?.visible || !ttsSupported || !("speechSynthesis" in window)) return;
     window.speechSynthesis.cancel();
-    const utterance = createCharacterUtterance(hud.message, "alan", speechVoices);
+    const utterance = new SpeechSynthesisUtterance(hud.message);
+    utterance.lang = "zh-TW";
+    utterance.rate = hud.tone === "override" ? 0.78 : 0.94;
+    utterance.pitch = hud.tone === "override" ? 0.62 : 0.72;
+    utterance.volume = 0.48;
     if (hud.tone === "override") {
       utterance.rate = 0.78;
       utterance.pitch = 0.62;
@@ -402,7 +386,7 @@ export default function Home() {
     utterance.onerror = () => setSpeaking(false);
     setSpeaking(true);
     window.speechSynthesis.speak(utterance);
-  }, [speechVoices, ttsSupported]);
+  }, [ttsSupported]);
 
   useEffect(() => {
     const eventKey = alanHud?.event_key;
@@ -581,22 +565,76 @@ export default function Home() {
     recognition.start();
   }
 
-  function speakLastResponse() {
-    if (speaking) {
-      window.speechSynthesis.cancel();
-      setSpeaking(false);
-      return;
-    }
-    if (!ttsSupported || !lastNpcSpeech) {
+  function stopCharacterVoice() {
+    voiceAbortRef.current?.abort();
+    voiceAbortRef.current = null;
+    voiceAudioRef.current?.pause();
+    voiceAudioRef.current = null;
+    if (voiceObjectUrlRef.current) URL.revokeObjectURL(voiceObjectUrlRef.current);
+    voiceObjectUrlRef.current = null;
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    setSpeaking(false);
+  }
+
+  async function speakCharacterWithTts(npcId: CharacterVoiceId, text: string) {
+    if (!ttsSupported || !text.trim()) {
       setError("這個瀏覽器目前無法播放語音。");
       return;
     }
-    window.speechSynthesis.cancel();
-    const utterance = createCharacterUtterance(lastNpcSpeech, lastNpcVoiceId, speechVoices);
-    utterance.onend = () => setSpeaking(false);
-    utterance.onerror = () => setSpeaking(false);
+    voiceAbortRef.current?.abort();
+    voiceAudioRef.current?.pause();
+    if (voiceObjectUrlRef.current) URL.revokeObjectURL(voiceObjectUrlRef.current);
+    voiceAudioRef.current = null;
+    voiceObjectUrlRef.current = null;
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     setSpeaking(true);
-    window.speechSynthesis.speak(utterance);
+    setError("");
+    const controller = new AbortController();
+    voiceAbortRef.current = controller;
+    try {
+      const blob = await requestAudio("/api/voice/speech", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ npc_id: npcId, text }),
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted) return;
+      const objectUrl = URL.createObjectURL(blob);
+      voiceObjectUrlRef.current = objectUrl;
+      const audio = new Audio(objectUrl);
+      voiceAudioRef.current = audio;
+      const cleanup = () => {
+        URL.revokeObjectURL(objectUrl);
+        if (voiceObjectUrlRef.current === objectUrl) voiceObjectUrlRef.current = null;
+        if (voiceAudioRef.current === audio) voiceAudioRef.current = null;
+        setSpeaking(false);
+      };
+      audio.onended = cleanup;
+      audio.onerror = () => {
+        cleanup();
+        setError("語音播放失敗，請再試一次。");
+      };
+      await audio.play();
+    } catch (cause) {
+      if (!controller.signal.aborted) {
+        voiceAudioRef.current?.pause();
+        voiceAudioRef.current = null;
+        if (voiceObjectUrlRef.current) URL.revokeObjectURL(voiceObjectUrlRef.current);
+        voiceObjectUrlRef.current = null;
+        setError(cause instanceof Error ? cause.message : "語音產生失敗，請再試一次。");
+        setSpeaking(false);
+      }
+    } finally {
+      if (voiceAbortRef.current === controller) voiceAbortRef.current = null;
+    }
+  }
+
+  function speakLastResponse() {
+    if (speaking) {
+      stopCharacterVoice();
+      return;
+    }
+    void speakCharacterWithTts(lastNpcVoiceId, lastNpcSpeech);
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -825,7 +863,7 @@ export default function Home() {
       <section className="map-stage" aria-label={`斜俯視的${scene.region_name}遊戲地圖`}>
         {sessionId && <MinglinGame key={`${sessionId}:${scene.scene_id}:${sceneImageUrl}:${scene.tilemap_url}`} backgroundUrl={sceneImageUrl} sceneId={scene.scene_id} tilemapUrl={scene.tilemap_url} sceneName={scene.display_name} npcNames={Object.fromEntries(Object.entries(profiles).map(([id, profile]) => [id, profile.name])) as Record<NpcId, string>} reaction={npcReaction} visibleNpcIds={visibleNpcIds} interactiveNpcIds={interactiveNpcIds} forwardTriggerEnabled={storyNode === "minglin_path_open"} paused={introOpen || dialogueOpen || helpOpen || worldMapOpen || journalOpen || restartConfirm || busy || initializing || !ready} onNearChange={setNearTarget} onInteract={openDialogue} onReachForward={handleForwardReached} onZoomChange={setMapZoom} />}
         <div className="scene-vignette" aria-hidden="true" />
-        <AlanHud hud={alanHud} sessionId={sessionId} stateVersion={stateVersion} compactAroundCouncil={scene.scene_id === "minglin"} onReplay={() => speakAlanMessage(alanHud)} onSpeakReply={text => speakAlanMessage(alanHud ? { ...alanHud, message: text } : null)} />
+        <AlanHud hud={alanHud} sessionId={sessionId} stateVersion={stateVersion} compactAroundCouncil={scene.scene_id === "minglin"} onReplay={() => { if (alanHud) void speakCharacterWithTts("alan", alanHud.message); }} onSpeakReply={text => void speakCharacterWithTts("alan", text)} />
 
         <header className="location-banner" aria-label="目前場景">
           <svg className="compass-mark" viewBox="0 0 72 72" fill="none" aria-hidden="true">
@@ -931,7 +969,7 @@ export default function Home() {
                   <label htmlFor="dialogue-input" className="sr-only">對{activeLandmark ? "維塔" : profile.name}說話</label>
                   <input id="dialogue-input" value={input} onChange={(event) => { setInput(event.target.value); setInputType("text"); }} placeholder={ready ? (listening ? "正在聆聽……" : "說出你的想法……") : "等待後端連線……"} disabled={!ready || busy || listening} maxLength={2000} />
                   <button type="button" className={`voice-button ${listening ? "is-listening" : ""}`} onClick={toggleListening} disabled={!ready || busy || !voiceSupported} aria-label={listening ? "停止語音辨識" : "使用麥克風輸入"} title={voiceSupported ? "語音轉文字" : "瀏覽器不支援語音辨識"}>{listening ? "■" : "🎙"}</button>
-                  <button type="button" className={`voice-button ${speaking ? "is-speaking" : ""}`} onClick={speakLastResponse} disabled={!ttsSupported || !lastNpcSpeech} aria-label={speaking ? "停止播放 NPC 回覆" : "播放 NPC 最近回覆"} title={speaking ? "停止播放" : "播放 NPC 最近回覆"}>{speaking ? "■" : "🔊"}</button>
+                  <button type="button" className={`voice-button ${speaking ? "is-speaking" : ""}`} onClick={() => void speakLastResponse()} disabled={!ttsSupported || !lastNpcSpeech} aria-label={speaking ? "停止播放 NPC 回覆" : "播放 AI 生成的 NPC 語音"} title={speaking ? "停止播放" : "播放 AI 生成的 NPC 語音"}>{speaking ? "■" : "🔊"}</button>
                   <button type="submit" disabled={!ready || busy || !input.trim()}>送出 ↗</button>
                 </form>}
               </>

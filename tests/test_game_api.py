@@ -207,7 +207,8 @@ def test_new_npc_profile_choice_and_dialogue(
     assert response.json()["state"]["npc_states"][npc_id]["met"] is True
 
 
-def test_default_capabilities_identify_rule_based_generation(client: TestClient) -> None:
+def test_default_capabilities_identify_rule_based_generation(client: TestClient, monkeypatch) -> None:
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     response = client.get("/api/capabilities")
 
     assert response.status_code == 200
@@ -226,6 +227,17 @@ def test_default_capabilities_identify_rule_based_generation(client: TestClient)
             "configure_scene",
         ],
     }
+
+
+def test_capabilities_reflect_voice_configuration(client: TestClient, monkeypatch) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "  ")
+    assert client.get("/api/capabilities").json()["voice_integration"] == "pending"
+
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    response = client.get("/api/capabilities")
+    assert response.status_code == 200
+    assert response.json()["voice_integration"] == "configured"
+    assert "test-key" not in response.text
 
 
 def test_capabilities_report_model_judged_relationships(tmp_path, monkeypatch) -> None:

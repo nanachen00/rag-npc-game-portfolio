@@ -167,6 +167,7 @@ export type Capabilities = {
   generation_mode: "rule_based" | "external_model";
   dynamic_dialogue: boolean;
   relationship_system: "disabled" | "model_judged";
+  voice_integration: "pending" | "configured";
 };
 
 export type SceneImageJob = {
@@ -315,4 +316,33 @@ export async function requestJson<T>(
     );
   }
   return (await response.json()) as T;
+}
+
+export async function requestAudio(
+  path: string,
+  init?: RequestInit,
+): Promise<Blob> {
+  let response: Response;
+  try {
+    response = await fetch(`${apiBase}${path}`, init);
+  } catch {
+    throw new Error("無法連線到遊戲服務，請確認後端已啟動。");
+  }
+  if (!response.ok) {
+    let detail: { code?: string; message?: string } | undefined;
+    try {
+      const payload = (await response.json()) as {
+        detail?: { code?: string; message?: string };
+      };
+      detail = payload.detail;
+    } catch {
+      // Non-JSON failures use the generic status message below.
+    }
+    throw new ApiRequestError(
+      detail?.message ?? `遊戲服務回應 ${response.status}，語音無法播放。`,
+      response.status,
+      detail?.code,
+    );
+  }
+  return response.blob();
 }

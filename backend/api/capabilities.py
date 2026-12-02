@@ -1,5 +1,6 @@
 """Public runtime capabilities used to label optional integrations honestly."""
 
+import os
 from typing import Literal
 
 from fastapi import APIRouter, Request
@@ -15,7 +16,7 @@ class CapabilitiesResponse(BaseModel):
     dynamic_dialogue: bool
     relationship_system: Literal["disabled", "model_judged"]
     rag_integration: Literal["pending"] = "pending"
-    voice_integration: Literal["pending"] = "pending"
+    voice_integration: Literal["pending", "configured"] = "pending"
     allowed_operations: list[OperationType]
 
 
@@ -37,6 +38,7 @@ def get_capabilities(request: Request) -> CapabilitiesResponse:
             if request.app.state.game_orchestrator.narrative_judge is not None
             else "disabled"
         ),
+        voice_integration="configured" if os.getenv("OPENAI_API_KEY", "").strip() else "pending",
         allowed_operations=[
             OperationType.TRANSFER_ITEM,
             OperationType.ESTABLISH_COMMITMENT,

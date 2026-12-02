@@ -2,6 +2,7 @@ from uuid import uuid4
 
 from fastapi.testclient import TestClient
 
+from backend.generation.planner import GatewayStoryPlanner, StoryGenerationUnavailableError
 from backend.main import create_app
 
 
@@ -72,6 +73,34 @@ def test_opening_starts_in_minglin_with_andre_then_reveals_vidalia(tmp_path) -> 
             choice["choice_id"]
             for choice in client.get(f"/api/game/{session_id}/choices").json()
         })
+
+
+def test_andre_free_text_advances_when_model_unavailable(tmp_path) -> None:
+    class UnavailableGatewayPlanner(GatewayStoryPlanner):
+        async def propose(self, action, parsed_action, state, turn_guidance=None):
+            raise StoryGenerationUnavailableError("model_timeout", 1)
+
+    app = create_app(
+        f"sqlite+aiosqlite:///{tmp_path / 'opening-model-failure.db'}",
+        story_planner_factory=lambda context: UnavailableGatewayPlanner(None, context),
+    )
+    with TestClient(app) as client:
+        state = client.post("/api/game/start", json={"session_id": "andre-free-text"}).json()
+        response = client.post("/api/game/turn", json={
+            "session_id": "andre-free-text",
+            "action_id": str(uuid4()),
+            "message": "我剛到這裡，沒看出異常，你說的地脈是什麼？",
+            "input_type": "text",
+            "target_npc_id": "andre",
+            "action_mode": "dialogue",
+            "expected_state_version": state["state_version"],
+        })
+
+        assert response.status_code == 200, response.text
+        assert response.json()["state"]["story_progress"]["node_id"] == "minglin_path_open"
+        assert response.json()["story"]["dialogue"][0]["speaker_name"] == "安德烈"
+        assert "沿著前方的路" in response.json()["story"]["dialogue"][0]["text"]
+        assert response.json()["state"]["turn_count"] == 1
 
 
 def test_opening_rejects_free_form_skip_without_spending_a_turn(tmp_path) -> None:

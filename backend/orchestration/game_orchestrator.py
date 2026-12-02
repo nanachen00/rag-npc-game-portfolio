@@ -402,19 +402,24 @@ class GameOrchestrator:
             generation_parsed_action = parsed_action.model_copy(
                 update={"target_ids": list(dict.fromkeys([*parsed_action.target_ids, npc_id]))}
             )
-        generated = await self._story_planner.propose(
-            generation_action,
-            generation_parsed_action,
-            state.model_copy(deep=True),
-            turn_guidance,
-        )
+        try:
+            generated = await self._story_planner.propose(
+                generation_action,
+                generation_parsed_action,
+                state.model_copy(deep=True),
+                turn_guidance,
+            )
+        except StoryGenerationUnavailableError:
+            logger.warning("NPC generation unavailable for authored choice %s; using authored dialogue", choice.choice_id)
+            return authored_proposal
         npc_lines = [
             line
             for line in generated.proposed_dialogue
             if line.speaker_type == SpeakerType.NPC and line.speaker_id == npc_id
         ]
         if not npc_lines:
-            raise StoryGenerationUnavailableError("npc_dialogue_missing", 0)
+            logger.warning("NPC generation returned no dialogue for authored choice %s; using authored dialogue", choice.choice_id)
+            return authored_proposal
 
         authored_narration = [
             line for line in authored_proposal.proposed_dialogue

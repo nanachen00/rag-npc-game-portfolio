@@ -20,6 +20,7 @@ from backend.generation.rule_based_planner import RuleBasedStoryPlanner
 from backend.generation.scene_image_jobs import SceneImageCoordinator
 from backend.generation.scene_assets import HunyuanAssetGateway, SceneAssetCoordinator, SceneAssetGateway
 from .api.scene_assets import router as scene_assets_router
+from .api.voice import router as voice_router
 from backend.orchestration.game_orchestrator import GameOrchestrator, StoryPlanner
 
 from .api.capabilities import router as capabilities_router
@@ -109,6 +110,7 @@ def create_app(
     application.include_router(character_router)
     application.include_router(game_router)
     application.include_router(scene_assets_router)
+    application.include_router(voice_router)
 
     @application.get("/", tags=["meta"], summary="Show API service information")
     def read_root() -> dict[str, str]:
