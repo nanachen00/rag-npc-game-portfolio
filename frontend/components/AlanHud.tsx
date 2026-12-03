@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { requestJson, type AlanHud as AlanHudState, type AlanModelResponse, type AlanTone } from "../lib/game-api";
 import styles from "./AlanHud.module.css";
 
@@ -6,6 +6,7 @@ type AlanHudProps = {
   hud: AlanHudState | null | undefined;
   onReplay?: () => void;
   onSpeakReply?: (text: string) => void;
+  onAskStart?: () => void;
   sessionId?: string;
   stateVersion?: number;
   compactAroundCouncil?: boolean;
@@ -19,19 +20,26 @@ const toneClassNames: Record<AlanTone, string> = {
   silent: styles.silent,
 };
 
-export default function AlanHud({ hud, onReplay, onSpeakReply, sessionId, stateVersion, compactAroundCouncil = false }: AlanHudProps) {
+export default function AlanHud({ hud, onReplay, onSpeakReply, onAskStart, sessionId, stateVersion, compactAroundCouncil = false }: AlanHudProps) {
   const [question, setQuestion] = useState("");
   const [reply, setReply] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const requestRef = useRef<AbortController | null>(null);
 
-  useEffect(() => { setReply(""); setError(""); }, [sessionId, stateVersion]);
+  useEffect(() => {
+    setReply(""); setError(""); setBusy(false);
+    return () => { requestRef.current?.abort(); requestRef.current = null; };
+  }, [sessionId, stateVersion]);
 
   async function ask(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const text = question.trim();
     if (!sessionId || !stateVersion || !text || busy) return;
+    onAskStart?.();
+    const controller = new AbortController();
+    requestRef.current = controller;
     setBusy(true);
     setError("");
     try {
@@ -39,13 +47,16 @@ export default function AlanHud({ hud, onReplay, onSpeakReply, sessionId, stateV
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ question: text, expected_state_version: stateVersion }),
+        signal: controller.signal,
       });
+      if (controller.signal.aborted) return;
       setReply(result.reply);
       setQuestion("");
+      onSpeakReply?.(result.reply);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "通訊暫時中斷。");
+      if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "通訊暫時中斷。");
     } finally {
-      setBusy(false);
+      if (requestRef.current === controller) { requestRef.current = null; setBusy(false); }
     }
   }
 

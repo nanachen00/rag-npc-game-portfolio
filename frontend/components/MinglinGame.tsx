@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import type Phaser from "phaser";
 import type { NpcReactionCue } from "../lib/npc-reactions";
+import { addSpringEffects } from "../lib/spring-effects";
 
 export type GameCommand = { dx: number; dy: number };
 export const NPC_IDS = ["vidalia", "andre", "menmesvento", "dasso", "seth", "syra"] as const;
@@ -52,6 +53,7 @@ type Props = {
   onInteract: (targetId: InteractionTarget) => void;
   onReachForward: () => void;
   onZoomChange: (zoom: number) => void;
+  onSpringProximityChange: (proximity: number) => void;
 };
 
 type Destination = { x: number; y: number; targetId: InteractionTarget | null };
@@ -67,13 +69,14 @@ const directions = [
   { texture: "traveler", flipX: true },
 ] as const;
 
-export default function MinglinGame({ backgroundUrl, sceneId, sceneName, tilemapUrl, npcNames, reaction, visibleNpcIds, interactiveNpcIds, forwardTriggerEnabled, paused, onNearChange, onInteract, onReachForward, onZoomChange }: Props) {
+export default function MinglinGame({ backgroundUrl, sceneId, sceneName, tilemapUrl, npcNames, reaction, visibleNpcIds, interactiveNpcIds, forwardTriggerEnabled, paused, onNearChange, onInteract, onReachForward, onZoomChange, onSpringProximityChange }: Props) {
   const mountRef = useRef<HTMLDivElement>(null);
   const pausedRef = useRef(paused);
   const nearRef = useRef(onNearChange);
   const interactRef = useRef(onInteract);
   const reachForwardRef = useRef(onReachForward);
   const zoomRef = useRef(onZoomChange);
+  const springProximityRef = useRef(onSpringProximityChange);
   const namesRef = useRef(npcNames);
   const visibleNpcIdsRef = useRef(visibleNpcIds);
   const interactiveNpcIdsRef = useRef(interactiveNpcIds);
@@ -84,6 +87,7 @@ export default function MinglinGame({ backgroundUrl, sceneId, sceneName, tilemap
   useEffect(() => { interactRef.current = onInteract; }, [onInteract]);
   useEffect(() => { reachForwardRef.current = onReachForward; }, [onReachForward]);
   useEffect(() => { zoomRef.current = onZoomChange; }, [onZoomChange]);
+  useEffect(() => { springProximityRef.current = onSpringProximityChange; }, [onSpringProximityChange]);
   useEffect(() => { namesRef.current = npcNames; }, [npcNames]);
   useEffect(() => {
     if (reaction) {
@@ -129,6 +133,7 @@ export default function MinglinGame({ backgroundUrl, sceneId, sceneName, tilemap
         private interactiveNpcIds = new Set<NpcId>(interactiveNpcIdsRef.current);
         private forwardTriggerEnabled = forwardTriggerEnabledRef.current;
         private forwardTriggerFired = false;
+        private springProximity = -1;
 
         constructor() { super("minglin"); }
 
@@ -166,6 +171,7 @@ export default function MinglinGame({ backgroundUrl, sceneId, sceneName, tilemap
             background.setFilter(PhaserEngine.Textures.FilterMode.LINEAR);
           }
           this.add.image(0, 0, background ? "game-background" : "minglin-forest").setOrigin(0).setDisplaySize(1672, 941).setDepth(0);
+          if (sceneId === "minglin_life_spring") addSpringEffects(this);
 
           const map = this.make.tilemap({ key: "scene-map" });
           this.walkable = (map.getObjectLayer("Walkable")?.objects ?? []).flatMap(item => {
@@ -519,6 +525,16 @@ export default function MinglinGame({ backgroundUrl, sceneId, sceneName, tilemap
 
         private refreshNearState() {
           const near = this.nearbyTarget();
+          const spring = this.targets.get("landmark");
+          if (sceneId === "minglin_life_spring" && this.player && spring) {
+            const distance = PhaserEngine.Math.Distance.Between(this.player.x, this.player.y, spring.x, spring.y);
+            // Quantize the falloff; do not re-render React on every animation frame.
+            const proximity = Math.round(Math.max(0, Math.min(1, 1 - (distance - 65) / 300)) * 20) / 20;
+            if (proximity !== this.springProximity) {
+              this.springProximity = proximity;
+              springProximityRef.current(proximity);
+            }
+          }
           if (mountRef.current && this.player) {
             mountRef.current.dataset.playerX = this.player.x.toFixed(1);
             mountRef.current.dataset.playerY = this.player.y.toFixed(1);

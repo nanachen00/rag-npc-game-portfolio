@@ -123,10 +123,18 @@ flowchart TD
 
 - 邊境廢墟選擇「協助塞特與希拉」後，後端會在同一筆交易中發放三件道具：`裂隙拓印圖`、`餘燼護符`、`麻布殘片`；通報長老會與暫不介入不會發放。
 - 道具由 `backend/content/items.py` 統一登記，圖片位於 `frontend/public/game/items/`，背包／手記只呈現玩家實際持有的物品。裂隙拓印圖用於前往記憶圖書館；餘燼護符可在邊境解讀火痕；麻布殘片可在記憶圖書館對照入侵紀錄。維達利亞的觀察手札殘頁可於鳴霖取得，手記文字依關係值、主軸與結局狀態調整；銘記石板可於流塵谷取得。護符、麻布與拓印圖的使用事件由後端限制一次，調查結果會記入手記。
-- `frontend/lib/character-voice.ts` 為角色建立不同語速、音高與音量設定；瀏覽器會優先選擇符合角色的中文語音，沒有對應聲音時仍以不同 prosody fallback。語音仍受使用者瀏覽器與裝置支援影響，不需要後端語音服務。
+- `frontend/lib/character-voice.ts` 保留瀏覽器角色語音設定；目前主遊戲的角色朗讀已使用後端 `POST /api/voice/speech`，各角色音色與語速由 `backend/api/voice.py` 設定，啟用方式見下方更新。
 - 本次驗證：專案 Docker 後端測試 `486 passed`；Next.js production build 成功。
 
 固定情境、道具對應與未來評分方式見 [PRESET_STORY_FLOW](docs/PRESET_STORY_FLOW.md)。現在沒有訓練或啟用候選評分器，規則與選項流程不等同模型生成完成。
+
+### 自動角色語音與泉眼調查（2026-12-03）
+
+- 角色的新回覆會自動播放對應音色，包含艾倫通訊；同一回合多位 NPC 依序朗讀。喇叭可重播，右上角「停止語音」可中止；關閉對話或送出下一則訊息也會停止舊語音。恢復歷史對話不會自動朗讀，語音失敗時仍保留已完成的文字回覆。
+- 角色語速與說話指示已調整，語音播放時背景音樂會降低音量。後端程序需讀入 `OPENAI_API_KEY`，可用 `OPENAI_TTS_MODEL` 覆寫預設的 `gpt-4o-mini-tts`；這是 OpenAI 語音 API，與學校 GPU 的 NPC 文字模型服務分開。金鑰只放本機環境，勿提交 Git。
+- 命脈之泉沿用固定場景圖，加入逆流灰燼、漣漪、短促裂響及聲音字幕。靠近泉眼可聽見低音量水聲；「泉眼音效」與背景音樂可分別開關，離開場景後停止。水聲是環境音效，原場景配樂仍保留。
+- 泉眼地標提供灰燼與裂響調查選項；被動看到或聽到效果不會取得線索，仍由後端處理調查、手記及路線開放。
+- 安德烈回覆後對話框保持開啟。移除「沿著前方道路前進」按鈕，玩家讀完關閉對話，再沿道路走向議會庭，抵達後才推進互動。
 
 ## 4. 整體程式架構
 
@@ -304,7 +312,8 @@ docker compose -f infra/npc_gateway/compose.yaml exec runtime \
 
 | API | 用途 |
 | --- | --- |
-| `GET /health`、`GET /api/capabilities` | 健康與生成模式；RAG／外部語音 pending 不代表 2D 瀏覽器語音不存在。 |
+| `GET /health`、`GET /api/capabilities` | 健康與生成模式；`voice_integration: configured` 表示後端已讀入語音金鑰，不保證供應商每次生成成功。 |
+| `POST /api/voice/speech` | 將文字與角色 ID 轉為角色語音；需後端語音金鑰，回傳 MP3。 |
 | `GET /api/characters/{npc_id}` | 已登記角色公開資料。 |
 | `POST /api/game/start` | 建立／恢復 Session。 |
 | `POST /api/game/turn` | 提交 action_id、預期版本與行動模式。 |

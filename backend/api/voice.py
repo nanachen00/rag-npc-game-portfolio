@@ -16,16 +16,22 @@ VoiceCharacterId = Literal[
 ]
 
 _VOICE_PROFILES: dict[str, tuple[str, float, str]] = {
-    "vidalia": ("coral", 0.92, "Speak clearly and calmly, with a bright, composed feminine tone."),
-    "andre": ("echo", 0.98, "Speak steadily and warmly, with a grounded, reliable masculine tone."),
-    "menmesvento": ("onyx", 0.82, "Speak slowly, with a low, weathered, reflective tone."),
-    "dasso": ("cedar", 0.9, "Speak with a firm, weighty, authoritative tone."),
-    "seth": ("ash", 0.92, "Speak quietly and cautiously, with restrained tension."),
-    "syra": ("shimmer", 1.02, "Speak clearly and thoughtfully, with a youthful, calm tone."),
-    "alan": ("alloy", 0.94, "Speak softly and precisely, as a calm voice in the protagonist's mind."),
-    "veta": ("fable", 0.82, "Speak slowly and ethereally, with an otherworldly, ageless tone."),
-    "narrator": ("marin", 0.96, "Narrate clearly and evenly, with a composed storytelling tone."),
+    "vidalia": ("coral", 1.06, "A calm, mature woman with a light curiosity. Begin with distance; soften slightly on personal words. Let questions rise naturally."),
+    "andre": ("echo", 1.12, "A grounded, warm mid-low voice. Speak like a field investigator giving practical advice: direct phrases, brief pauses, quiet concern."),
+    "menmesvento": ("onyx", 0.96, "A weathered elder with a dry, low voice. Pause before a name or memory; let the weight of it show without dragging every syllable."),
+    "dasso": ("cedar", 1.08, "An older authority with clipped, deliberate words. Keep restrained impatience beneath the calm; never shout or declaim."),
+    "seth": ("ash", 1.05, "Low, guarded and a little breathy. Hesitate once before a difficult truth, then speak with cautious urgency."),
+    "syra": ("shimmer", 1.16, "A young, clear voice with brisk curiosity. Use small, natural pitch changes on questions; stay grounded, not bubbly."),
+    "alan": ("alloy", 1.08, "A close, precise voice heard by one person. Controlled and slightly detached, with subtle tension rather than a flat machine cadence."),
+    "veta": ("fable", 1.0, "Soft and resonant, with spacious pauses and gentle uncertainty. Speak intimately, never like a booming deity."),
+    "narrator": ("marin", 1.08, "An understated storyteller. Use conversational rhythm and a little warmth; avoid a newsreader cadence."),
 }
+
+_NATURAL_DELIVERY = (
+    "Read the supplied Traditional Chinese text exactly, without adding or changing words. "
+    "Speak as a person in a quiet conversation, with natural breathing and varied timing. "
+    "Avoid a robotic beat, sing-song delivery, or exaggerated theatre. "
+)
 
 
 class SpeechRequest(BaseModel):
@@ -54,7 +60,7 @@ async def generate_character_speech(request: SpeechRequest) -> Response:
                     "model": os.getenv("OPENAI_TTS_MODEL", "gpt-4o-mini-tts"),
                     "voice": voice,
                     "input": request.text,
-                    "instructions": instructions,
+                    "instructions": _NATURAL_DELIVERY + instructions,
                     "speed": speed,
                     "response_format": "mp3",
                 },

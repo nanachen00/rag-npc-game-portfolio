@@ -14,12 +14,13 @@ import {
 } from "../lib/character-voice";
 import { getSceneMusic } from "../lib/scene-music";
 import { useSceneMusic } from "../lib/use-scene-music";
+import { useSpringAudio } from "../lib/use-spring-audio";
+import { useCharacterSpeech, type VoiceLine } from "../lib/use-character-speech";
 import { resolveNpcReaction, type NpcReactionCue } from "../lib/npc-reactions";
 import {
   ApiRequestError,
   DEFAULT_SCENE_VISUAL_PROFILE,
   GAME_SESSION_STORAGE_KEY,
-  requestAudio,
   requestJson,
   type Capabilities,
   type GameStateSummary,
@@ -203,6 +204,7 @@ export default function Home() {
   const [sessionId, setSessionId] = useState("");
   const [dialogueOpen, setDialogueOpen] = useState(false);
   const [nearTarget, setNearTarget] = useState<InteractionTarget | null>(null);
+  const [springProximity, setSpringProximity] = useState(0);
   const [activeLandmark, setActiveLandmark] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
@@ -210,12 +212,11 @@ export default function Home() {
   const [voiceSupported, setVoiceSupported] = useState(false);
   const [ttsSupported, setTtsSupported] = useState(false);
   const [listening, setListening] = useState(false);
-  const [speaking, setSpeaking] = useState(false);
+  const speech = useCharacterSpeech();
+  const { speaking, stop: stopCharacterVoice } = speech;
   const [lastNpcSpeech, setLastNpcSpeech] = useState("");
   const [lastNpcVoiceId, setLastNpcVoiceId] = useState<CharacterVoiceId>("andre");
-  const voiceAudioRef = useRef<HTMLAudioElement | null>(null);
-  const voiceObjectUrlRef = useRef<string | null>(null);
-  const voiceAbortRef = useRef<AbortController | null>(null);
+  const [lastReplyVoices, setLastReplyVoices] = useState<VoiceLine[]>([]);
   const [busy, setBusy] = useState(false);
   const [initializing, setInitializing] = useState(true);
   const [ready, setReady] = useState(false);
@@ -245,7 +246,16 @@ export default function Home() {
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
   const pendingApproach = useRef<string | null>(null);
   const sceneMusic = getSceneMusic(scene.scene_id);
-  const music = useSceneMusic(sceneMusic.src, speaking ? 0.07 : dialogueOpen ? 0.11 : 0.2);
+  const isSpring = scene.scene_id === "minglin_life_spring";
+  const springInvestigation = isSpring && activeLandmark && dialogueOpen;
+  const springAudio = useSpringAudio({
+    active: isSpring && ready,
+    proximity: springProximity,
+    focused: springInvestigation,
+    speaking,
+    paused: introOpen || helpOpen || worldMapOpen || journalOpen || restartConfirm || initializing,
+  });
+  const music = useSceneMusic(sceneMusic.src, speaking ? 0.07 : springAudio.listening ? 0.12 : springInvestigation ? 0.18 : dialogueOpen ? 0.11 : 0.2);
 
   const closeIntro = useCallback(() => {
     setIntroOpen(false);
@@ -288,12 +298,13 @@ export default function Home() {
   const uniqueChoices = candidateChoices.filter((choice, index) =>
     candidateChoices.findIndex(other => other.choice_id === choice.choice_id) === index
   );
-  const visibleChoices = minglinOpeningAndre && storyNode === "minglin_arrival" && activeNpcId === "andre"
-    ? uniqueChoices.filter(choice => choice.choice_id !== "meet_andre")
-    : uniqueChoices;
+  const visibleChoices = uniqueChoices.filter(choice =>
+    choice.choice_id !== "walk_to_council" &&
+    !(minglinOpeningAndre && storyNode === "minglin_arrival" && activeNpcId === "andre" && choice.choice_id === "meet_andre")
+  );
   const guidedChoices = (playerChoices.some(choice => choice.story_choice_id)
     ? playerChoices.filter(choice => choice.story_choice_id)
-    : playerChoices).slice(0, 3);
+    : playerChoices).filter(choice => choice.choice_id !== "walk_to_council").slice(0, 3);
   const hasTravelChoices = navigation?.scenes.some(place => place.travel_choice) ?? false;
   const reportChoice = playerChoices.find(choice => choice.choice_id === "review_demo_findings");
   const itemUseChoices = Object.fromEntries(
@@ -360,9 +371,6 @@ export default function Home() {
     void initialize(id);
     return () => {
       recognitionRef.current?.stop();
-      voiceAbortRef.current?.abort();
-      voiceAudioRef.current?.pause();
-      if (voiceObjectUrlRef.current) URL.revokeObjectURL(voiceObjectUrlRef.current);
     };
   }, []);
 
@@ -371,22 +379,9 @@ export default function Home() {
   }, [messages, dialogueOpen]);
 
   const speakAlanMessage = useCallback((hud: AlanHudState | null | undefined) => {
-    if (!hud?.visible || !ttsSupported || !("speechSynthesis" in window)) return;
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(hud.message);
-    utterance.lang = "zh-TW";
-    utterance.rate = hud.tone === "override" ? 0.78 : 0.94;
-    utterance.pitch = hud.tone === "override" ? 0.62 : 0.72;
-    utterance.volume = 0.48;
-    if (hud.tone === "override") {
-      utterance.rate = 0.78;
-      utterance.pitch = 0.62;
-    }
-    utterance.onend = () => setSpeaking(false);
-    utterance.onerror = () => setSpeaking(false);
-    setSpeaking(true);
-    window.speechSynthesis.speak(utterance);
-  }, [ttsSupported]);
+    if (!hud?.visible || !ttsSupported) return;
+    speech.enqueue([{ npcId: "alan", text: hud.message }]);
+  }, [ttsSupported, speech.enqueue]);
 
   useEffect(() => {
     const eventKey = alanHud?.event_key;
@@ -401,6 +396,7 @@ export default function Home() {
   useEffect(() => {
     function handleEscape(event: KeyboardEvent) {
       if (event.key === "Escape") {
+        stopCharacterVoice();
         setHelpOpen(false);
         setWorldMapOpen(false);
         setRestartConfirm(false);
@@ -411,19 +407,21 @@ export default function Home() {
       if (event.repeat) return;
       if (introOpen) return;
       if (event.code === "KeyH") {
+        stopCharacterVoice();
         setHelpOpen(true);
         setDialogueOpen(false);
         setWorldMapOpen(false);
         setJournalOpen(false);
       }
-      if (event.code === "KeyM") { setWorldMapOpen(value => !value); setDialogueOpen(false); setJournalOpen(false); }
-      if (event.code === "KeyJ") { setJournalOpen(value => !value); setDialogueOpen(false); setWorldMapOpen(false); }
+      if (event.code === "KeyM") { stopCharacterVoice(); setWorldMapOpen(value => !value); setDialogueOpen(false); setJournalOpen(false); }
+      if (event.code === "KeyJ") { stopCharacterVoice(); setJournalOpen(value => !value); setDialogueOpen(false); setWorldMapOpen(false); }
     }
     window.addEventListener("keydown", handleEscape);
     return () => window.removeEventListener("keydown", handleEscape);
-  }, [introOpen]);
+  }, [introOpen, stopCharacterVoice]);
 
   async function initialize(id: string) {
+    setLastReplyVoices([]);
     setSessionId(id);
     setBusy(true);
     setInitializing(true);
@@ -494,6 +492,8 @@ export default function Home() {
       setNotice("請先與安德烈交談，再沿著道路前往圓形廣場。維達利亞正在前方等候。");
       return;
     }
+    stopCharacterVoice();
+    setLastReplyVoices([]);
     setActiveLandmark(landmark);
     if (!landmark) {
       setActiveNpcId(targetId);
@@ -509,7 +509,7 @@ export default function Home() {
     setWorldMapOpen(false);
     setJournalOpen(false);
     setDialogueOpen(true);
-  }, [messages, profiles, scene.scene_id, minglinOpeningAndre]);
+  }, [messages, profiles, scene.scene_id, minglinOpeningAndre, stopCharacterVoice]);
 
   function requestChoice(choice: PlayerChoice) {
     setWorldMapOpen(false);
@@ -539,6 +539,7 @@ export default function Home() {
       return;
     }
     setError("");
+    stopCharacterVoice();
     const recognition = new Recognition();
     recognition.lang = "zh-TW";
     recognition.continuous = false;
@@ -565,68 +566,8 @@ export default function Home() {
     recognition.start();
   }
 
-  function stopCharacterVoice() {
-    voiceAbortRef.current?.abort();
-    voiceAbortRef.current = null;
-    voiceAudioRef.current?.pause();
-    voiceAudioRef.current = null;
-    if (voiceObjectUrlRef.current) URL.revokeObjectURL(voiceObjectUrlRef.current);
-    voiceObjectUrlRef.current = null;
-    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
-    setSpeaking(false);
-  }
-
-  async function speakCharacterWithTts(npcId: CharacterVoiceId, text: string) {
-    if (!ttsSupported || !text.trim()) {
-      setError("這個瀏覽器目前無法播放語音。");
-      return;
-    }
-    voiceAbortRef.current?.abort();
-    voiceAudioRef.current?.pause();
-    if (voiceObjectUrlRef.current) URL.revokeObjectURL(voiceObjectUrlRef.current);
-    voiceAudioRef.current = null;
-    voiceObjectUrlRef.current = null;
-    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
-    setSpeaking(true);
-    setError("");
-    const controller = new AbortController();
-    voiceAbortRef.current = controller;
-    try {
-      const blob = await requestAudio("/api/voice/speech", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ npc_id: npcId, text }),
-        signal: controller.signal,
-      });
-      if (controller.signal.aborted) return;
-      const objectUrl = URL.createObjectURL(blob);
-      voiceObjectUrlRef.current = objectUrl;
-      const audio = new Audio(objectUrl);
-      voiceAudioRef.current = audio;
-      const cleanup = () => {
-        URL.revokeObjectURL(objectUrl);
-        if (voiceObjectUrlRef.current === objectUrl) voiceObjectUrlRef.current = null;
-        if (voiceAudioRef.current === audio) voiceAudioRef.current = null;
-        setSpeaking(false);
-      };
-      audio.onended = cleanup;
-      audio.onerror = () => {
-        cleanup();
-        setError("語音播放失敗，請再試一次。");
-      };
-      await audio.play();
-    } catch (cause) {
-      if (!controller.signal.aborted) {
-        voiceAudioRef.current?.pause();
-        voiceAudioRef.current = null;
-        if (voiceObjectUrlRef.current) URL.revokeObjectURL(voiceObjectUrlRef.current);
-        voiceObjectUrlRef.current = null;
-        setError(cause instanceof Error ? cause.message : "語音產生失敗，請再試一次。");
-        setSpeaking(false);
-      }
-    } finally {
-      if (voiceAbortRef.current === controller) voiceAbortRef.current = null;
-    }
+  function speakCharacterWithTts(npcId: CharacterVoiceId, text: string) {
+    speech.speak([{ npcId, text }]);
   }
 
   function speakLastResponse() {
@@ -634,7 +575,7 @@ export default function Home() {
       stopCharacterVoice();
       return;
     }
-    void speakCharacterWithTts(lastNpcVoiceId, lastNpcSpeech);
+    speech.speak(lastReplyVoices.length ? lastReplyVoices : [{ npcId: lastNpcVoiceId, text: lastNpcSpeech }]);
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -655,6 +596,7 @@ export default function Home() {
   }
 
   function selectChoice(choice: PlayerChoice) {
+    if (isSpring && choice.choice_id === "study_spring_echo") springAudio.listen();
     void sendAction(
       choice.message,
       "text",
@@ -676,6 +618,7 @@ export default function Home() {
     itemUseId: string | null = null,
   ) {
     if (!text || !ready || busy) return;
+    const voiceRevision = speech.prepare();
 
     setInput("");
     setInputType("text");
@@ -720,7 +663,7 @@ export default function Home() {
           : turn.state.game_status === "game_over"
             ? `旅程結束：${turn.state.story_progress.chapter_title}`
           : turn.state.story_progress.node_id === "minglin_path_open"
-            ? "安德烈要你沿著前方道路往前走。"
+            ? "安德烈要你從他右側繞過，沿道路往議會庭走。"
           : newItems.length > 0
             ? `取得 ${newItems.map(item => item.name).join("、")}。按 J 查看道具。`
           : count > findings.length
@@ -750,14 +693,15 @@ export default function Home() {
         targetId:messageTarget, sceneId:scene.scene_id, emotion: line.emotion,
       }))];
       setMessages(nextMessages);
-      if (playerVisibleDialogue.length > 0) {
-        const lastSpokenLine = playerVisibleDialogue.at(-1);
-        setLastNpcSpeech(playerVisibleDialogue.map((line) => line.text).join("\n"));
-        setLastNpcVoiceId(resolveCharacterVoiceId(
-          lastSpokenLine?.speaker_id,
-          lastSpokenLine?.speaker_name,
-          messageNpcId,
-        ));
+      const spokenLines: VoiceLine[] = playerVisibleDialogue.filter(line => line.speaker_type === "npc" && line.text.trim()).map(line => ({
+        npcId: resolveCharacterVoiceId(line.speaker_id, line.speaker_name, messageNpcId), text: line.text,
+      }));
+      if (spokenLines.length > 0) {
+        setLastReplyVoices(spokenLines);
+        setLastNpcSpeech(spokenLines.map(line => line.text).join("\n"));
+        setLastNpcVoiceId(spokenLines.at(-1)!.npcId);
+        // Only newly committed replies speak; restoring history never does.
+        speech.speak(spokenLines, voiceRevision);
       }
       try {
         window.localStorage.setItem(conversationKey(sessionId), JSON.stringify({ format_version: CONVERSATION_FORMAT_VERSION, turn_number: turn.turn_number, updated_at: turn.state.updated_at, messages: nextMessages }));
@@ -815,6 +759,7 @@ export default function Home() {
   }
 
   function restart() {
+    stopCharacterVoice();
     const id = window.crypto.randomUUID();
     window.localStorage.setItem(GAME_SESSION_STORAGE_KEY, id);
     setDialogueOpen(false);
@@ -861,9 +806,9 @@ export default function Home() {
         onError={music.onError}
       />
       <section className="map-stage" aria-label={`斜俯視的${scene.region_name}遊戲地圖`}>
-        {sessionId && <MinglinGame key={`${sessionId}:${scene.scene_id}:${sceneImageUrl}:${scene.tilemap_url}`} backgroundUrl={sceneImageUrl} sceneId={scene.scene_id} tilemapUrl={scene.tilemap_url} sceneName={scene.display_name} npcNames={Object.fromEntries(Object.entries(profiles).map(([id, profile]) => [id, profile.name])) as Record<NpcId, string>} reaction={npcReaction} visibleNpcIds={visibleNpcIds} interactiveNpcIds={interactiveNpcIds} forwardTriggerEnabled={storyNode === "minglin_path_open"} paused={introOpen || dialogueOpen || helpOpen || worldMapOpen || journalOpen || restartConfirm || busy || initializing || !ready} onNearChange={setNearTarget} onInteract={openDialogue} onReachForward={handleForwardReached} onZoomChange={setMapZoom} />}
+        {sessionId && <MinglinGame key={`${sessionId}:${scene.scene_id}:${sceneImageUrl}:${scene.tilemap_url}`} backgroundUrl={sceneImageUrl} sceneId={scene.scene_id} tilemapUrl={scene.tilemap_url} sceneName={scene.display_name} npcNames={Object.fromEntries(Object.entries(profiles).map(([id, profile]) => [id, profile.name])) as Record<NpcId, string>} reaction={npcReaction} visibleNpcIds={visibleNpcIds} interactiveNpcIds={interactiveNpcIds} forwardTriggerEnabled={storyNode === "minglin_path_open" && Boolean(forwardChoice)} paused={introOpen || dialogueOpen || helpOpen || worldMapOpen || journalOpen || restartConfirm || busy || initializing || !ready} onNearChange={setNearTarget} onInteract={openDialogue} onReachForward={handleForwardReached} onZoomChange={setMapZoom} onSpringProximityChange={setSpringProximity} />}
         <div className="scene-vignette" aria-hidden="true" />
-        <AlanHud hud={alanHud} sessionId={sessionId} stateVersion={stateVersion} compactAroundCouncil={scene.scene_id === "minglin"} onReplay={() => { if (alanHud) void speakCharacterWithTts("alan", alanHud.message); }} onSpeakReply={text => void speakCharacterWithTts("alan", text)} />
+        <AlanHud hud={alanHud} sessionId={sessionId} stateVersion={stateVersion} compactAroundCouncil={scene.scene_id === "minglin"} onAskStart={speech.prepare} onReplay={() => { if (alanHud) speakCharacterWithTts("alan", alanHud.message); }} onSpeakReply={text => speakCharacterWithTts("alan", text)} />
 
         <header className="location-banner" aria-label="目前場景">
           <svg className="compass-mark" viewBox="0 0 72 72" fill="none" aria-hidden="true">
@@ -876,10 +821,18 @@ export default function Home() {
           <span className="location-ornament" aria-hidden="true">✧</span>
         </header>
 
-        <WorldMap sceneId={scene.scene_id} sceneName={scene.region_name === scene.display_name ? scene.display_name : `${scene.region_name}・${scene.display_name}`} expanded={worldMapOpen} onExpandedChange={open => {setWorldMapOpen(open);if(open){setDialogueOpen(false);setJournalOpen(false);}}} navigation={navigation} onTravel={requestChoice} near={nearTarget===primaryTarget} busy={busy} />
+        <WorldMap sceneId={scene.scene_id} sceneName={scene.region_name === scene.display_name ? scene.display_name : `${scene.region_name}・${scene.display_name}`} expanded={worldMapOpen} onExpandedChange={open => {setWorldMapOpen(open);if(open){stopCharacterVoice();setDialogueOpen(false);setJournalOpen(false);}}} navigation={navigation} onTravel={requestChoice} near={nearTarget===primaryTarget} busy={busy} />
 
         <div className="game-toolbar">
-        <button className="journal-toggle" onClick={()=>{setJournalOpen(true);setAcquiredItems([]);setDialogueOpen(false);setWorldMapOpen(false);}}>手記 {findings.length} · 道具 {gameState?.player.items?.length ?? 0} <kbd>J</kbd></button>
+        {speaking && <button type="button" className="journal-toggle speech-stop" onClick={stopCharacterVoice} aria-label="停止角色語音">■ 停止語音</button>}
+        <button className="journal-toggle" onClick={()=>{stopCharacterVoice();setJournalOpen(true);setAcquiredItems([]);setDialogueOpen(false);setWorldMapOpen(false);}}>手記 {findings.length} · 道具 {gameState?.player.items?.length ?? 0} <kbd>J</kbd></button>
+        {isSpring && <button type="button" className="music-toggle spring-audio-toggle"
+          onClick={springAudio.toggle}
+          aria-pressed={springAudio.enabled && springAudio.status === "playing"}
+          title="泉水與裂響音效；可與背景音樂分別開關"
+          aria-label={springAudio.enabled && springAudio.status === "playing" ? "關閉泉眼環境音效" : "開啟泉眼環境音效"}>
+          {springAudio.status === "unavailable" ? "重試泉眼音效" : springAudio.enabled && springAudio.status === "playing" ? "◖ 泉眼音效開" : "◖ 開啟泉眼音效"}
+        </button>}
         <button
           type="button"
           className={`music-toggle ${music.playing ? "is-playing" : ""}`}
@@ -907,10 +860,15 @@ export default function Home() {
         </aside>
 
         {!dialogueOpen && nearTarget === "landmark" && (
-          <button type="button" className="near-prompt" onClick={interactWithTarget}>
+          <button type="button" className={`near-prompt ${isSpring ? "spring-near-prompt" : ""}`} onClick={interactWithTarget}>
             <kbd>E</kbd> {gameState?.world_scene.interaction_label ?? "調查地標"}
+            {isSpring && <small>觀察灰燼與異常聲響</small>}
           </button>
         )}
+
+        {isSpring && springAudio.cracking && <div className="spring-sound-caption" aria-label="環境聲音字幕">
+          <strong>喀……喀——</strong><span>泉底傳來斷續的裂響</span>
+        </div>}
 
         <div className="zoom-controls" aria-label="地圖縮放">
           <button type="button" onClick={() => zoomMap({ kind: "step", amount: MAP_ZOOM_STEP })} disabled={!ready || mapZoom >= MAX_MAP_ZOOM} aria-label="放大地圖" title="放大地圖">＋</button>
@@ -919,6 +877,7 @@ export default function Home() {
         </div>
 
         {!dialogueOpen && <div className="exploration-status"><p>{navigation?.objective ?? (minglinOpeningAndre ? "先與安德烈交談。" : "走近維達利亞，開始調查。")}</p><small>{notice || "WASD／點地面移動 · E 互動 · M 地圖 · J 手記與道具 · H 說明 · 滾輪縮放"}</small><button type="button" onClick={() => setHelpOpen(true)}>不知道怎麼走？看目前可做的事</button></div>}
+        {!dialogueOpen && speech.error && !error && <div className="speech-notice" role="status">{speech.error}</div>}
 
         {ready && error && !dialogueOpen && <div className="game-error-banner" role="alert">
           <p>{error}</p>
@@ -937,34 +896,37 @@ export default function Home() {
           <button type="button" className="touch-right" onClick={() => movePlayer({ dx: 1, dy: 0 })} aria-label="向右移動">▶</button>
         </div>
 
-        {dialogueOpen && <section className={`dialogue-panel is-open ${activeLandmark ? "is-landmark" : ""}`} aria-label={activeLandmark ? scene.display_name : `與${profile.name}對話`}>
+        {dialogueOpen && <section className={`dialogue-panel is-open ${activeLandmark ? "is-landmark" : ""} ${springInvestigation ? "spring-investigation" : ""}`} aria-label={activeLandmark ? scene.display_name : `與${profile.name}對話`}>
           {!activeLandmark && <div key={`${displayNpcId}:${npcReaction?.sequence ?? 0}`} className={`dialogue-portrait npc-${displayNpcId} reaction-${portraitReaction}`} data-reaction={portraitReaction}>
             <Image src={profile.portrait_url} alt={`${profile.name}肖像`} fill sizes="(max-width: 640px) 90px, 175px" />
           </div>}
           <div className="dialogue-main">
             <div className="dialogue-heading">
-              <div><h1>{activeLandmark ? scene.display_name : profile.name}</h1>{!activeLandmark && <span className="dialogue-title">{profile.title}</span>}<span className="turn-indicator">第 {String(turnNumber).padStart(2, "0")} 回合</span><span className={`generation-badge mode-${generationMode}`}>{generationMode === "external_model" ? "AI 互動" : "規則式劇情"}</span></div>
-              <button type="button" className="close-dialogue" onClick={() => setDialogueOpen(false)} aria-label="關閉對話">✕</button>
+              <div>{springInvestigation && <span className="spring-eyebrow">現場調查</span>}<h1>{springInvestigation ? "泉眼的異常" : activeLandmark ? scene.display_name : profile.name}</h1>{!activeLandmark && <span className="dialogue-title">{profile.title}</span>}{springInvestigation ? <span className="spring-place">命脈之泉</span> : <><span className="turn-indicator">第 {String(turnNumber).padStart(2, "0")} 回合</span><span className={`generation-badge mode-${generationMode}`}>{generationMode === "external_model" ? "AI 互動" : "規則式劇情"}</span></>}</div>
+              <button type="button" className="close-dialogue" onClick={() => { stopCharacterVoice(); setDialogueOpen(false); }} aria-label="關閉對話">✕</button>
             </div>
 
               <>
                 <div className="dialogue-history" aria-live="polite">
-                  {visibleMessages.length === 0 && <p className="line-npc">{activeLandmark ? scene.description : profile.greeting}</p>}
+                  {visibleMessages.length === 0 && <p className="line-npc">{springInvestigation ? "灰燼沒有沉入泉底，而是貼著水面逆流。你俯身傾聽，流水聲中傳來一陣尖銳、短促的裂響。" : activeLandmark ? scene.description : profile.greeting}</p>}
                   {visibleMessages.map((message) => <p key={message.id} className={`line-${message.kind}`}><span>{message.speaker}：</span>{message.text}</p>)}
                   {busy && ready && <p className="thinking">{activeLandmark ? scene.scene_id === "veta_source" ? "維塔正在思索……" : "正在整理調查結果……" : `${profile.name}正在思索……`}</p>}
                   <div ref={endRef} />
                 </div>
-                <p className="dialogue-next">{navigation?.objective}</p>
+                <p className="dialogue-next">{storyNode === "minglin_path_open" ? "讀完後按右上角 ✕，從安德烈右側繞過，沿道路前往議會庭。" : navigation?.objective}</p>
                 {visibleChoices.length > 0 && (
                   <div className="dialogue-choices" aria-label="可選行動">
                     {visibleChoices.map((choice) => (
-                      <button key={choice.choice_id} className={trackedChoice===choice.choice_id ? "is-tracked" : ""} type="button" disabled={!ready || busy} onClick={() => selectChoice(choice)}>
+                      <button key={choice.choice_id} className={`${trackedChoice===choice.choice_id ? "is-tracked" : ""} ${springInvestigation && ["study_spring_ash", "study_spring_echo"].includes(choice.choice_id) ? "spring-clue-choice" : ""}`} type="button" disabled={!ready || busy} onClick={() => selectChoice(choice)}>
                         {choice.label}
+                        {springInvestigation && choice.choice_id === "study_spring_ash" && <small>仔細觀察它漂向哪裡</small>}
+                        {springInvestigation && choice.choice_id === "study_spring_echo" && <small>辨別水聲之下的異響</small>}
                       </button>
                     ))}
                   </div>
                 )}
                 {error && <p className="dialogue-error" role="alert">{error}</p>}
+                {speech.error && <p className="dialogue-error" role="status">{speech.error}</p>}
                 {(!activeLandmark || scene.scene_id === "veta_source") && <form className="dialogue-form" onSubmit={submit}>
                   <label htmlFor="dialogue-input" className="sr-only">對{activeLandmark ? "維塔" : profile.name}說話</label>
                   <input id="dialogue-input" value={input} onChange={(event) => { setInput(event.target.value); setInputType("text"); }} placeholder={ready ? (listening ? "正在聆聽……" : "說出你的想法……") : "等待後端連線……"} disabled={!ready || busy || listening} maxLength={2000} />
@@ -999,7 +961,7 @@ export default function Home() {
                 <h3>現在要做什麼</h3>
                 <p>{navigation?.objective ?? "走近人物或地標，查看目前可做的事。"}</p>
                 {guidedChoices.length > 0 && <><strong>目前可做的事</strong><ul>{guidedChoices.map(choice => <li key={choice.choice_id}>{choice.label}</li>)}</ul></>}
-                <p className="guidance-how">{hasTravelChoices ? "點旅途地圖查看亮起的路線；到達後點人物或地標，就能看見當下的固定選項。" : "點場景中的人物或地標，就能看見當下的固定選項。"}想聊天也可以自由輸入。</p>
+                <p className="guidance-how">{storyNode === "minglin_path_open" ? "從安德烈右側繞過，沿道路往前走到議會庭入口；抵達時就能與維達利亞互動。" : hasTravelChoices ? "點旅途地圖查看亮起的路線；到達後點人物或地標，就能看見當下的固定選項。想聊天也可以自由輸入。" : "點場景中的人物或地標，就能看見當下的固定選項。想聊天也可以自由輸入。"}</p>
                 {hasTravelChoices && <button type="button" onClick={() => { setHelpOpen(false); setWorldMapOpen(true); }}>開啟旅途地圖</button>}
               </div>
               <dl><div><dt>移動</dt><dd>左鍵點道路，或使用 WASD／方向鍵；手機可用畫面上的方向按鈕。</dd></div><div><dt>互動</dt><dd>點人物會自動走近並開啟對話；點地標可調查，靠近後也可按 E 互動。</dd></div><div><dt>旅途地圖</dt><dd>點左上角地圖或按 M 查看各地與可走路線；青色光點是目前位置，目的地依劇情逐步開放。</dd></div><div><dt>手記道具</dt><dd>按 J 或點右上「手記」查看調查線索與背包。道具可使用時，會在道具旁出現「使用」按鈕；使用結果會記入手記。</dd></div><div><dt>縮放</dt><dd>滑鼠滾輪或右側 ＋／－；手機可雙指縮放。點倍率可恢復全景。</dd></div><div><dt>轉身</dt><dd>右鍵點想面對的方向，或按 Q／R 原地轉身；手機可用 ↶／↷。</dd></div><div><dt>音樂</dt><dd>右上角按鈕可播放或關閉背景音樂。</dd></div><div><dt>說明</dt><dd>按 H 或點任務框內的「?」可重看本指南；按 Esc 關閉目前視窗。</dd></div></dl>

@@ -277,6 +277,8 @@ kbd { display: inline-block; min-width: 21px; margin-right: 7px; padding: 1px 4p
 /* Preserve the realistic source art; background sampling reduces microdetail. */
 .game-toolbar { position:absolute;z-index:3;top:2.2%;right:1.5%;display:flex;gap:8px; }
 .game-toolbar .music-toggle { position:static; }
+.game-toolbar .speech-stop { border-color:#dbbd7e;white-space:nowrap; }
+.speech-notice { position:absolute;z-index:5;left:50%;bottom:165px;transform:translateX(-50%);width:min(450px,calc(100vw - 32px));padding:10px 14px;border:1px solid #c7ac75;background:#16271eee;color:#f0dfbc;font-size:12px;line-height:1.7; }
 .journal-toggle { padding:7px 12px;border:1px solid #a28e62;border-radius:3px;background:#111c18eb;color:#e0cf9e;font-size:12px; }
 .journal-toggle kbd { margin:0 0 0 6px;font-size:10px;min-width:17px; }
 .item-acquired { position:absolute;z-index:6;top:21%;left:50%;width:min(360px,calc(100vw - 32px));padding:12px 15px;transform:translateX(-50%);border:1px solid #e5cb88;background:#111d18f2;box-shadow:0 12px 32px #000b;color:#f8e8bf;animation:item-arrival 350ms ease-out both; }
@@ -305,12 +307,41 @@ kbd { display: inline-block; min-width: 21px; margin-right: 7px; padding: 1px 4p
 .dialogue-panel.is-landmark { min-height:180px; }
 .dialogue-panel.is-landmark .dialogue-main { margin-left:0; }
 .dialogue-panel.is-landmark .dialogue-history { min-height:40px;max-height:110px; }
+.spring-sound-caption { position:absolute;z-index:3;left:60%;top:41%;max-width:230px;padding:9px 14px;border-left:1px solid #d2dec4;background:linear-gradient(90deg,#112a28dd,#112a2830);color:#e7f1de;pointer-events:none;text-shadow:0 2px 4px #061d19; }
+.spring-sound-caption strong { display:block;font-size:20px;letter-spacing:.2em;font-weight:400; }
+.spring-sound-caption span { display:block;margin-top:5px;font-size:12px;letter-spacing:.09em; }
+.spring-near-prompt { padding:10px 20px; }
+.spring-near-prompt small { display:block;margin:5px 0 0;color:#bacbb9;font-size:11px;letter-spacing:.08em; }
+.dialogue-panel.spring-investigation { left:12%;right:12%;bottom:3%;border-color:#c7b57d;background:linear-gradient(110deg,#122921f5,#101e1bed);box-shadow:0 12px 45px #0009,inset 0 0 0 3px #b49d5c13; }
+.spring-investigation .dialogue-main { padding:20px 26px;width:100%; }
+.spring-investigation .dialogue-heading > div { flex-wrap:wrap;gap:10px; }
+.spring-eyebrow { color:#a9bfa9;font-size:11px;letter-spacing:.25em; }
+.spring-place { padding:3px 9px;border:1px solid #9caa7966;color:#bdcdb5;font-size:11px; }
+.spring-investigation .dialogue-history { line-height:1.85;color:#eee6cc; }
+.spring-investigation .dialogue-next { color:#c6ba94; }
+.spring-investigation .dialogue-choices { display:flex;flex-wrap:wrap;gap:10px;max-height:none;overflow:visible;flex-shrink:0; }
+.spring-investigation .spring-clue-choice { flex:1 1 36%;padding:12px 17px;border:1px solid #a8b28a;background:linear-gradient(110deg,#314835,#1c3027);text-align:left;font-size:15px; }
+.spring-investigation .spring-clue-choice:hover:not(:disabled),.spring-investigation .spring-clue-choice:focus-visible { background:#40583f;border-color:#eddaa2;outline:1px solid #d7ca9b; }
+.spring-clue-choice small { display:block;margin-top:5px;color:#b6c5ae;font-size:11px;letter-spacing:.06em; }
+.spring-investigation .dialogue-choices button:not(.spring-clue-choice) { align-self:center; }
+@media(max-width:640px) {
+  .spring-sound-caption { left:51%;top:43%;max-width:170px;padding:7px 9px; }
+  .spring-sound-caption strong { font-size:16px; }
+  .spring-sound-caption span { font-size:10px; }
+  .dialogue-panel.spring-investigation { left:8px;right:8px;bottom:10px;max-height:57%;overflow-y:auto; }
+  .spring-investigation .dialogue-main { padding:15px; }
+  .spring-investigation .spring-clue-choice { flex-basis:100%;padding:10px 12px;font-size:14px; }
+  .spring-investigation .dialogue-history { max-height:76px; }
+  .spring-investigation .dialogue-heading h1 { font-size:18px; }
+}
 .dialogue-next { margin:3px 0 9px;color:#b9c4ab;font-size:12px;line-height:1.65; }
 .dialogue-choices button.is-tracked { outline:2px solid #d2b473;outline-offset:2px; }
 @media(max-width:640px) {
   .game-toolbar { top:13px;right:10px;gap:5px; }
   .game-toolbar .music-toggle { min-width:72px;font-size:10px;padding:7px; }
   .journal-toggle { font-size:10px;padding:6px 8px; }
+  .game-toolbar .speech-stop { font-size:0;min-width:28px; }
+  .game-toolbar .speech-stop::after { content:"■";font-size:12px; }
   .item-acquired { top:18%; }
   .journal-toggle kbd { display:none; }
   .world-map-preview { width:145px; }
