@@ -12,7 +12,6 @@ from backend.content.npc_introductions import (
 )
 from backend.database import create_async_session_factory, create_database_engine, create_schema
 from backend.database.repository import SqlAlchemyGameRepository
-from backend.generation.rule_based_planner import RuleBasedStoryPlanner
 from backend.orchestration.game_orchestrator import GameOrchestrator
 from backend.schemas.game_state import GameState, PlayerState
 from backend.schemas.player_action import PlayerAction
@@ -68,6 +67,17 @@ def test_both_fugitives_are_introduced_in_the_same_turn() -> None:
     assert state.flags[INTRODUCED_FLAG] == ["seth", "syra"]
 
 
+class AndreReplies:
+    """自由對話用的假模型：安德烈固定回一句話。"""
+
+    async def propose(self, action, _parsed_action, state, _guidance=None) -> StoryProposal:
+        return StoryProposal(
+            session_id=action.session_id,
+            turn_number=state.turn_count + 1,
+            proposed_dialogue=[npc_line("andre", "沿著前方的路走，議會庭就在林霧後面。")],
+        )
+
+
 @pytest.mark.asyncio
 async def test_andre_introduces_himself_in_the_opening_and_only_once(tmp_path) -> None:
     state = GameState(session_id="intro", current_scene_id="minglin", player=PlayerState(player_id="player"))
@@ -76,7 +86,7 @@ async def test_andre_introduces_himself_in_the_opening_and_only_once(tmp_path) -
     await create_schema(engine)
     repository = SqlAlchemyGameRepository(create_async_session_factory(engine))
     await repository.create_or_get_session(state)
-    orchestrator = GameOrchestrator(repository, story_planner=RuleBasedStoryPlanner(None))
+    orchestrator = GameOrchestrator(repository, story_planner=AndreReplies())
     try:
         current = await repository.get_state(state.session_id)
         choice = next(c for c in await orchestrator.get_player_choices(state.session_id) if c.choice_id == "meet_andre")
@@ -95,6 +105,7 @@ async def test_andre_introduces_himself_in_the_opening_and_only_once(tmp_path) -
             session_id=state.session_id, action_id=uuid4(), message="我們接下來要去哪裡？",
             action_mode="dialogue", target_npc_id="andre", expected_state_version=stored.state_version,
         ))
-        assert all(NPC_INTRODUCTIONS["andre"] not in line.text for line in response.story.dialogue)
+        andre_lines = [line.text for line in response.story.dialogue if line.speaker_id == "andre"]
+        assert andre_lines == ["沿著前方的路走，議會庭就在林霧後面。"]
     finally:
         await engine.dispose()
