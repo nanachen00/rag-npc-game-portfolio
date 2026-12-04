@@ -1,92 +1,43 @@
-"""NPC 第一次開口時自我介紹，只介紹一次；旁觀見證不算見過面。"""
+"""NPC 自我介紹寫在招呼語裡：第一次打開對話框就看得到，之後的回覆不再重複介紹。"""
 
+import asyncio
 from uuid import uuid4
 
+import httpx
 import pytest
 
-from backend.content.npc_introductions import (
-    INTRODUCED_FLAG,
-    NPC_INTRODUCTIONS,
-    add_npc_introductions,
-    record_npc_introductions,
-)
+from backend.content.characters import CHARACTER_PROFILES
 from backend.database import create_async_session_factory, create_database_engine, create_schema
 from backend.database.repository import SqlAlchemyGameRepository
+from backend.generation.rule_based_planner import RuleBasedStoryPlanner
 from backend.orchestration.game_orchestrator import GameOrchestrator
+from backend.schemas.alan_chat import AlanModelRequest
 from backend.schemas.game_state import GameState, PlayerState
 from backend.schemas.player_action import PlayerAction
-from backend.schemas.story import DialogueLine, SpeakerType, StoryProposal
+from gpu_gateway.alan import AlanAdapter
+from gpu_gateway.config import DEFAULT_NPC_MODEL_MAP, GatewaySettings
 
 
-def proposal(*lines: DialogueLine) -> StoryProposal:
-    return StoryProposal(session_id="intro", turn_number=1, proposed_dialogue=list(lines))
+@pytest.mark.parametrize("npc_id", ["vidalia", "andre", "menmesvento", "dasso", "seth", "syra"])
+def test_map_npc_greeting_introduces_the_character(npc_id) -> None:
+    profile = CHARACTER_PROFILES[npc_id]
+
+    assert profile.name in profile.greeting
 
 
-def npc_line(npc_id: str, text: str) -> DialogueLine:
-    return DialogueLine(speaker_type=SpeakerType.NPC, speaker_id=npc_id, speaker_name=npc_id, text=text)
-
-
-def test_every_map_npc_has_an_introduction() -> None:
-    assert set(NPC_INTRODUCTIONS) == {"andre", "vidalia", "menmesvento", "dasso", "seth", "syra"}
-
-
-def test_first_line_gets_the_introduction_once() -> None:
-    state = GameState(session_id="intro", player=PlayerState(player_id="player"))
-
-    updated, added = add_npc_introductions(proposal(npc_line("seth", "第一句"), npc_line("seth", "第二句")), state)
-
-    assert added == ["seth"]
-    assert updated.proposed_dialogue[0].text == f"{NPC_INTRODUCTIONS['seth']}\n第一句"
-    assert updated.proposed_dialogue[1].text == "第二句"
-    record_npc_introductions(state, added)
-    again, added_again = add_npc_introductions(proposal(npc_line("seth", "下一次")), state)
-    assert added_again == []
-    assert again.proposed_dialogue[0].text == "下一次"
-
-
-def test_narrator_alan_and_veta_are_not_introduced() -> None:
-    state = GameState(session_id="intro", player=PlayerState(player_id="player"))
-    lines = (
-        DialogueLine(speaker_type=SpeakerType.NARRATOR, speaker_name="旁白", text="塞特站在廢墟裡。"),
-        npc_line("alan", "目標已建立。"),
-        npc_line("veta", "回答我。"),
-    )
-
-    updated, added = add_npc_introductions(proposal(*lines), state)
-
-    assert added == []
-    assert updated.proposed_dialogue == list(lines)
-
-
-def test_both_fugitives_are_introduced_in_the_same_turn() -> None:
-    state = GameState(session_id="intro", player=PlayerState(player_id="player"))
-
-    _, added = add_npc_introductions(proposal(npc_line("seth", "我"), npc_line("syra", "我也是")), state)
-
-    record_npc_introductions(state, added)
-    assert state.flags[INTRODUCED_FLAG] == ["seth", "syra"]
-
-
-class AndreReplies:
-    """自由對話用的假模型：安德烈固定回一句話。"""
-
-    async def propose(self, action, _parsed_action, state, _guidance=None) -> StoryProposal:
-        return StoryProposal(
-            session_id=action.session_id,
-            turn_number=state.turn_count + 1,
-            proposed_dialogue=[npc_line("andre", "沿著前方的路走，議會庭就在林霧後面。")],
-        )
+def test_seth_now_gives_his_name_in_the_greeting() -> None:
+    assert "別叫我的名字" not in CHARACTER_PROFILES["seth"].greeting
 
 
 @pytest.mark.asyncio
-async def test_andre_introduces_himself_in_the_opening_and_only_once(tmp_path) -> None:
+async def test_first_reply_is_not_prefixed_with_another_introduction(tmp_path) -> None:
     state = GameState(session_id="intro", current_scene_id="minglin", player=PlayerState(player_id="player"))
     state.story_progress.node_id = "minglin_arrival"
     engine = create_database_engine(f"sqlite+aiosqlite:///{tmp_path / 'intro.db'}")
     await create_schema(engine)
     repository = SqlAlchemyGameRepository(create_async_session_factory(engine))
     await repository.create_or_get_session(state)
-    orchestrator = GameOrchestrator(repository, story_planner=AndreReplies())
+    orchestrator = GameOrchestrator(repository, story_planner=RuleBasedStoryPlanner(None))
     try:
         current = await repository.get_state(state.session_id)
         choice = next(c for c in await orchestrator.get_player_choices(state.session_id) if c.choice_id == "meet_andre")
@@ -97,15 +48,23 @@ async def test_andre_introduces_himself_in_the_opening_and_only_once(tmp_path) -
             expected_state_version=current.state_version,
         ))
         andre_lines = [line.text for line in response.story.dialogue if line.speaker_id == "andre"]
-        assert andre_lines and andre_lines[0].startswith(NPC_INTRODUCTIONS["andre"])
-        stored = await repository.get_state(state.session_id)
-        assert stored.flags[INTRODUCED_FLAG] == ["andre"]
-
-        response = await orchestrator.process_turn(PlayerAction(
-            session_id=state.session_id, action_id=uuid4(), message="我們接下來要去哪裡？",
-            action_mode="dialogue", target_npc_id="andre", expected_state_version=stored.state_version,
-        ))
-        andre_lines = [line.text for line in response.story.dialogue if line.speaker_id == "andre"]
-        assert andre_lines == ["沿著前方的路走，議會庭就在林霧後面。"]
+        assert andre_lines and all("我是安德烈" not in text for text in andre_lines)
     finally:
         await engine.dispose()
+
+
+def test_alan_adapter_uses_the_gateway_route_key() -> None:
+    seen = {}
+
+    def upstream(request: httpx.Request) -> httpx.Response:
+        seen.update(__import__("json").loads(request.content))
+        return httpx.Response(200, json={"choices": [{"finish_reason": "stop", "message": {"content": "先找安德烈。"}}]})
+
+    adapter = AlanAdapter(GatewaySettings(npc_model_map=dict(DEFAULT_NPC_MODEL_MAP)), transport=httpx.MockTransport(upstream))
+    result = asyncio.run(adapter.generate(AlanModelRequest(
+        question="下一步？", scene_name="鳴霖", objective="與安德烈交談",
+        available_actions=["與安德烈交談"], tone="calm",
+    )))
+
+    assert result.reply == "先找安德烈。"
+    assert seen["model"] == "alan-lora"

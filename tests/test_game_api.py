@@ -604,8 +604,7 @@ def test_next_model_turn_receives_committed_memory_and_commitment(tmp_path) -> N
         "npc",
     ]
     assert next_context.recent_dialogue[-2].text == "我答應帶回地圖碎片"
-    # 第一次開口的 NPC 會先自我介紹，原本的回覆接在介紹之後
-    assert next_context.recent_dialogue[-1].text.endswith("我會記得你的承諾。")
+    assert next_context.recent_dialogue[-1].text == "我會記得你的承諾。"
 
 
 def test_dynamic_quest_is_offered_persisted_and_carried_forward(tmp_path) -> None:

@@ -450,7 +450,7 @@ export default function Home() {
       const openingProfile = state.current_scene_id === "fissure" ||
         (state.current_scene_id === "minglin" && ["minglin_arrival", "minglin_path_open"].includes(state.story_progress.node_id))
         ? andre : character;
-      const fallback: ChatMessage[] = [{ id: window.crypto.randomUUID(), speaker: openingProfile.name, text: openingProfile.greeting, kind: "npc" }];
+      const fallback: ChatMessage[] = [{ id: window.crypto.randomUUID(), speaker: openingProfile.name, text: openingProfile.greeting, kind: "npc", npcId: openingProfile.npc_id as NpcId }];
       let restored = fallback;
       try {
         const cached = JSON.parse(window.localStorage.getItem(conversationKey(id)) ?? "null");
@@ -477,7 +477,7 @@ export default function Home() {
       setReady(true);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "無法連線到後端。");
-      setMessages([{ id: window.crypto.randomUUID(), speaker: previewAndreProfile.name, text: previewAndreProfile.greeting, kind: "npc" }]);
+      setMessages([{ id: window.crypto.randomUUID(), speaker: previewAndreProfile.name, text: previewAndreProfile.greeting, kind: "npc", npcId: "andre" }]);
       setLastNpcSpeech(previewAndreProfile.greeting);
       setLastNpcVoiceId("andre");
     } finally {
