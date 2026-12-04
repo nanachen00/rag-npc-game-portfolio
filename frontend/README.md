@@ -2,7 +2,7 @@
 
 更新：2026-11-30。玩法採固定寫實場景圖庫，依故事選項驗證、保存後換場。保留原人物、比例、末世寫實與奇幻遺跡風格，以較低背景取樣、0.55px 柔化與線性插值減少細碎邊緣，沒有改用可愛素材。
 
-完整設定、架構及缺口見 [根目錄 README](../README.md)。
+專案摘要見 [根目錄 README](../README.md)，展示流程見 [Demo Guide](../docs/DEMO_GUIDE.md)。
 
 ## 啟動與入口
 
@@ -46,4 +46,4 @@ NPC 選項在開啟交談時由共用請求取得，沒有每位 NPC 各建一�
 
 在本目錄執行 `npm run build`。後端地圖測試檢查六地圖檔、背景一致性、出生點與互動點可達性，以及舊回合 map URL 相容。
 
-[最新固定選項／道具驗收](../docs/qa/preset-story/README.md)。歷史 Node 控制測試仍保留於 `tests/frontend/`，不將它們當成完整的 2D UI 驗收。
+歷史 Node 控制測試仍保留於 `tests/frontend/`，不將它們當成完整的 2D UI 驗收；目前展示與驗證入口統一收斂在 [Demo Guide](../docs/DEMO_GUIDE.md)。

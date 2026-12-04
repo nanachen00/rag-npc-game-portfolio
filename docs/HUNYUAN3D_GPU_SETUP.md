@@ -4,7 +4,7 @@ GPU gateway 階段：`██████████ 100%`（校機 build、私�
 
 完整 A4 原型串接：`██████████ 100%`（持久化 job、私有 API、投影貼圖、Babylon loader 與 Chrome 真實載入完成；正式角色與精修資產仍待提供）
 
-2026-11-11 更新：遊戲後端設定 `HUNYUAN3D_URL=http://127.0.0.1:8081`，經 `/api/game/{session_id}/scene-assets` 提交持久化工作，再由 Session 範圍的 `/model` 下載 GLB。三種環境物件的即時生成與 Babylon `3/3` 載入已驗收。來源與完整提示見 [3D_ASSET_PROMPTS.md](3D_ASSET_PROMPTS.md)，遊戲操作見 [DEMO_HANDOFF.md](DEMO_HANDOFF.md)。
+2026-11-11 更新：遊戲後端設定 `HUNYUAN3D_URL=http://127.0.0.1:8081`，經 `/api/game/{session_id}/scene-assets` 提交持久化工作，再由 Session 範圍的 `/model` 下載 GLB。三種環境物件的即時生成與 Babylon `3/3` 載入已驗收。來源與完整提示見 [3D_ASSET_PROMPTS.md](3D_ASSET_PROMPTS.md)；現行 2D 遊戲操作見 [Demo Guide](DEMO_GUIDE.md)。
 
 ## 這一階段的範圍
 

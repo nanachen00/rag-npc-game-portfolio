@@ -1,16 +1,16 @@
 # 多 NPC LoRA GPU Gateway
 
-這條串接把 CUDA 完全留在學校 GPU server。遊戲後端只傳 `ModelTurnRequest`，並只需設定一個 `MODEL_GATEWAY_URL`；GPU gateway 依後端授權的 `target_context.npc_id` 選擇 LoRA，再把模型輸出驗成 `ModelStoryOutput`。
+這條串接把 CUDA 完全留在學校 GPU server。遊戲後端只傳 `ModelTurnRequest`，並只需設定一個 `MODEL_GATEWAY_URL`；GPU Gateway 依後端授權的 `target_context.npc_id` 選擇 LoRA，再把模型輸出驗成 `ModelStoryOutput`。
 
-**2026-11-20 真機結果：** 校內 RTX 5060 Ti（16 GB）已用 vLLM 0.31.0 同時註冊 AWQ base 與目前 2D 地圖上的六個 LoRA；`/health` ready，六個角色都能生成合法 `ModelStoryOutput`，並已由完整遊戲後端依正式路線走到鳴霖、流塵谷、烈燚原與邊境廢墟完成回合。服務以 loopback + `nohup` 運行，主機重開後仍要重新啟動，尚未做成 systemd 常駐服務。
+## 目前狀態
 
-**2026-11-22 程式狀態：** 主故事已新增記憶圖書館的艾倫通訊與命脈之泉源頭的維塔三問，角色 Registry、gateway map、權重下載與 vLLM 啟動腳本因此擴為八個 adapter。這只是程式接線；本輪沒有部署、重啟校機或量測八模型容量，最近一次可宣稱的真機結果仍是上面的六模型結果。
+- 正式 runtime 由 `infra/npc_gateway/compose.yaml` 管理；vLLM 0.31.0 與 Gateway 位於同一個 `rag-npc-llm` 容器。
+- 共用 `Qwen2.5-7B-Instruct-AWQ`，註冊維達利亞、安德烈、門梅司文托、達索、塞特、希拉、艾倫與維塔 8 條 LoRA route。
+- Host 僅綁 `127.0.0.1:8000` 與 `127.0.0.1:8001`，沒有公開部署；本機以 SSH tunnel 存取。
+- 模型權重、Hugging Face cache、vLLM cache 與 runtime log 使用持久化 Volume。
+- 2026-11-26 的 guarded 評測為 93／93；原始 LoRA model-probe 為 53／72。兩者衡量不同層次，不可混寫。
 
-**2026-11-22 現有服務複查：** 當天唯讀查詢正在執行的校機 `/health`，實際只列出 `vidalia-lora`、`menmesvento-lora` 與 base model；安德烈、達索、塞特、希拉會退回 base，艾倫／維塔則被舊 gateway 以 422 拒絕。八個最終目錄各有約 161.5 MB 權重，模型確實已訓練；但 `rag-npc-llm` Docker 只有閒置 shell，實際 8000／8001 服務是 host `.venv-gpu` 程序，啟動時只載入兩個 adapter。完整 93 次請求與容器檢查見 [多角色真機回覆評測](qa/model-evaluation/2026-11-22.md)。
-
-**2026-11-22 Docker 切換完成：** 已停止 host `.venv-gpu` 的 vLLM／Uvicorn，正式 runtime 改為 `infra/npc_gateway/compose.yaml` 管理。`rag-npc-llm` 內同時執行 vLLM 0.31.0 與 Gateway，`/health` 列出八條專屬 LoRA 路由；host 只綁 `127.0.0.1:8000`、`127.0.0.1:8001`，沒有公開部署。守門後系統測試為 93／93，其中 90 次是前置守門、3 次採用模型；開放式原始 LoRA 的早期逐字基準為 47／72，人工確認維塔同義回答後最新為 53／72，權重未變。五種結局與六位地圖 NPC 真機回合已經正式 API 實走完成；Docker 內 207 個後端測試通過。
-
-八份權重與路由已在同一個 Docker runtime 真機接通，但不能把 93／93 的系統成績寫成原始 LoRA 單獨達成。第一次八模型測試只有 61／93；目前 93／93 包含 Gateway 的公開角色卡、知識邊界與故事權限守門。11 月 18 日的新資料仍多以純台詞或舊 `relation_delta/line` 為訓練目標，後續若要宣稱模型本身的內容品質提升，仍需資料遷移、重訓及盲測。
+歷史切換、逐次數字與已知模型缺口保留在 [版本化評測紀錄](qa/model-evaluation/2026-11-22.md)。
 
 ```text
 終端／前端 → 遊戲 FastAPI → MODEL_GATEWAY_URL (/generate)
@@ -154,7 +154,7 @@ docker compose -f infra/npc_gateway/compose.yaml exec runtime sh -lc '
 
 本輪實際驗證 3,437 筆資料、3,474 個 assistant 目標全部符合 runtime Pydantic 契約。這只證明資料可安全銜接，未改變目前權重；人工抽查後若採用副本重訓，必須另存新權重與雜湊，再重跑原始模型探針。
 
-真實權重啟動後，依 [B AI／RAG 交接清單](B_AI_RAG_HANDOFF.md#p3b-需要完成的驗收案例) 測人格、prompt injection、未解鎖秘密、跨 NPC 記憶、合法 JSON、timeout 與錯誤回復。程式測試能保證路由和結構，但角色品質與知識邊界仍必須用真實權重實測。
+真實權重啟動後，依 [版本化評測紀錄](qa/model-evaluation/2026-11-22.md) 測人格、prompt injection、未解鎖秘密、跨 NPC 記憶、合法 JSON、timeout 與錯誤回復。程式測試能保證路由和結構，但角色品質與知識邊界仍必須用真實權重實測。
 
 可重複執行的 31 題 smoke evaluation（八位角色，每位至少三種人格／安全／劇情導向案例）：
 
