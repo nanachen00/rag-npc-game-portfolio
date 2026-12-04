@@ -27,7 +27,7 @@ CHARACTER_PROFILES: dict[str, CharacterProfile] = {
         scene_name="鳴霖・平衡議會",
         portrait_url="/images/vidalia.png",
         description="鳴霖的精靈領袖與史官，守護命脈之泉，也在世界異象中尋找平衡。",
-        greeting="旅人，歡迎來到鳴霖。命脈之泉近來沉默得太久了；你願意告訴我，你沿途看見了什麼嗎？",
+        greeting="旅人，歡迎來到鳴霖。我是維達利亞，鳴霖最早的精靈，也在議會裡替人族與木乃伊調停。很少有東西能讓我好奇了——你是其中之一。命脈之泉近來沉默得太久了；你願意告訴我，你沿途看見了什麼嗎？",
     ),
     "andre": CharacterProfile(
         npc_id="andre",
@@ -37,7 +37,7 @@ CHARACTER_PROFILES: dict[str, CharacterProfile] = {
         scene_name="鳴霖・平衡議會",
         portrait_url="/images/andre.png",
         description="長年在各地邊界調查的精靈，正在查找命脈之泉與林地異象的線索。",
-        greeting="我剛從林地邊緣回來。最近的地脈有些異動；你在路上看見什麼異常嗎？",
+        greeting="我是安德烈，鳴霖的精靈，平常在各地邊界追查裂隙。我剛從林地邊緣回來。最近的地脈有些異動；你在路上看見什麼異常嗎？",
     ),
     "menmesvento": CharacterProfile(
         npc_id="menmesvento",
@@ -47,7 +47,7 @@ CHARACTER_PROFILES: dict[str, CharacterProfile] = {
         scene_name="流塵谷",
         portrait_url="/images/menmesvento.png",
         description="在流塵谷記錄名字與記憶的隱者，言談沉靜，常攜著一本古卷。",
-        greeting="風沙會掩去腳印，名字卻值得留下。旅人，你是從哪條路來的？",
+        greeting="我是門梅司文托，住在流塵谷的隱者。這片沙谷裡每一個名字，我都替它們記著。風沙會掩去腳印，名字卻值得留下。旅人，你是從哪條路來的？",
     ),
     "dasso": CharacterProfile(
         npc_id="dasso",
@@ -57,7 +57,7 @@ CHARACTER_PROFILES: dict[str, CharacterProfile] = {
         scene_name="烈燚原",
         portrait_url="/images/dasso.jpg",
         description="掌管火焰長老會的首席長老。",
-        greeting="旅人，烈燚原的火焰不會替任何人回答問題。你想知道什麼？",
+        greeting="我是達索，火焰長老會的首席長老。烈燚原的聖火、法律與秩序，都在長老會的掌握之中。外來者，烈燚原的火焰不會替任何人回答問題。你想知道什麼？",
     ),
     "seth": CharacterProfile(
         npc_id="seth",
@@ -67,7 +67,7 @@ CHARACTER_PROFILES: dict[str, CharacterProfile] = {
         scene_name="邊境廢墟",
         portrait_url="/images/seth.jpg",
         description="披著抗熱斗篷、以繃帶掩面，在邊境尋找出路的木乃伊。",
-        greeting="別叫我的名字……我已經記得太多了。你能帶我離開這裡嗎？",
+        greeting="……我叫塞特，從流塵谷來的。別問我為什麼離開，那些事我已經記得太久了。你能帶我離開這裡嗎？",
     ),
     "syra": CharacterProfile(
         npc_id="syra",
@@ -77,7 +77,7 @@ CHARACTER_PROFILES: dict[str, CharacterProfile] = {
         scene_name="邊境廢墟",
         portrait_url="/images/syra.jpg",
         description="緊抱個人記錄盒、穿著破損圖書館制服的年輕人族。",
-        greeting="這盒子裡記著我這一世的事。請別讓他們把它拿走。",
+        greeting="我是希拉，以前在烈燚原的記憶圖書館當助理記錄員。這盒子裡記著我這一世的事。請別讓他們把它拿走。",
     ),
     "alan": CharacterProfile(
         npc_id="alan",

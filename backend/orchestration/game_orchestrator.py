@@ -9,7 +9,6 @@ from uuid import UUID
 from backend.content.characters import NPC_SCENES, npc_is_present
 from backend.content.demo_story import DemoStoryChoiceDefinition, available_demo_story_choices, find_available_demo_story_choice
 from backend.content.ending_epilogue import ending_epilogue_text
-from backend.content.npc_introductions import add_npc_introductions, record_npc_introductions
 from backend.orchestration.world_commands import build_world_command_proposal
 from backend.orchestration.input_classification import contains_non_negated_phrase, explicitly_requests_authored_event
 from backend.database.repository import (
@@ -283,11 +282,7 @@ class GameOrchestrator:
                     turn_guidance,
                 )
         self._validate_proposal_envelope(proposal, state)
-        # 第一次開口的 NPC 先自我介紹（固定台詞，回合成立後才記錄）
-        proposal, introduced_npc_ids = add_npc_introductions(proposal, state)
         resolution = self._proposal_resolver.resolve(state, proposal, allow_scene_configuration=action.action_mode == ActionMode.SCENE_COMMAND, confirmed_choice_id=confirmed_choice_id)
-        if introduced_npc_ids:
-            record_npc_introductions(resolution.updated_state, introduced_npc_ids)
         if action.target_npc_id in resolution.updated_state.npc_states and any(
             line.speaker_id == action.target_npc_id for line in proposal.proposed_dialogue
         ):

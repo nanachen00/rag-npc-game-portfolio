@@ -14,7 +14,8 @@ class AlanAdapter:
         self.transport = transport
 
     async def generate(self, request: AlanModelRequest) -> AlanModelResponse:
-        model = self.settings.npc_model_map.get("alan_walker")
+        # 路由表的艾倫鍵名是 "alan"（舊設定為 "alan_walker"），兩者都接受
+        model = self.settings.npc_model_map.get("alan") or self.settings.npc_model_map.get("alan_walker")
         if not model:
             raise ModelGatewayTransientError("Alan adapter is not configured")
         identity = (
