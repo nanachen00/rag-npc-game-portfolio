@@ -9,8 +9,16 @@ from backend.schemas.scene_story import SceneStory
 
 SEEN_FLAG = "seen_prologues"
 
-# 開場的平衡議會已有旅途前導，不另設場景卡。維塔沉眠之所作為終幕的開場。
+# 開場的第一幕卡由前端在關掉旅途前導時顯示（新遊戲沒有「抵達」的回合）；
+# 平衡議會的場景卡只放進旅人指南。維塔沉眠之所作為終幕的開場。
+OPENING_KEYS = frozenset(("act:Act1_Approaching", "scene:minglin"))
+
 SCENE_PROLOGUES: dict[str, SceneStory] = {
+    "minglin": SceneStory(
+        kind="scene", title="平衡議會",
+        narration="鳴霖的議會庭坐落在古林深處。維達利亞在這裡替人族與木乃伊調停，也守望著命脈之泉。",
+        direction="向維達利亞報告你的所見，她會告訴你接下來該往哪裡去。",
+    ),
     "minglin_life_spring": SceneStory(
         kind="scene", title="命脈之泉",
         narration="鳴霖的生命從這口泉水流出。最近它停止擴張，灰燼卻開始浮在水面上。",
@@ -49,6 +57,11 @@ SCENE_PROLOGUES: dict[str, SceneStory] = {
 }
 
 ACT_PROLOGUES: dict[StoryPhase, SceneStory] = {
+    StoryPhase.ACT1_APPROACHING: SceneStory(
+        kind="act", title="第一幕・林中的異象",
+        narration="你在鳴霖的林間醒來，想不起自己從哪裡來。命脈之泉近來停止擴張，各地也開始出現說不清的異象。",
+        direction="先跟安德烈和維達利亞談談，接下調查異象的任務。",
+    ),
     StoryPhase.ACT2_MIDTERM: SceneStory(
         kind="act", title="第二幕・異象擴散",
         narration="鳴霖之外的異象不再是偶然。泉水、聖火與黃沙之間的平衡正在鬆動，各方也開始注意到你。",
@@ -81,7 +94,7 @@ def collect_new_prologues(state: GameState) -> list[SceneStory]:
         (f"act:{state.story_phase.value}", ACT_PROLOGUES.get(state.story_phase)),
         (f"scene:{state.current_scene_id}", SCENE_PROLOGUES.get(state.current_scene_id)),
     ):
-        if card is not None and key not in seen:
+        if card is not None and key not in seen and key not in OPENING_KEYS:
             seen.append(key)
             cards.append(card)
     if cards:

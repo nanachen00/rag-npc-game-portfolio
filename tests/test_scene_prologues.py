@@ -28,8 +28,16 @@ def test_new_act_and_new_scene_show_once_act_first() -> None:
     assert collect_new_prologues(state) == []
 
 
-def test_opening_council_has_no_card() -> None:
+def test_opening_cards_are_left_to_the_frontend() -> None:
+    # 第一幕卡在關掉旅途前導時由前端顯示，回合結束時不再重複跳出
     assert collect_new_prologues(at("minglin")) == []
+
+
+def test_guide_shows_the_opening_act_and_council() -> None:
+    view = project_player_view(at("minglin"))
+
+    assert view.act_story.title == "第一幕・林中的異象"
+    assert view.scene_story.title == "平衡議會"
 
 
 def test_veta_source_opens_the_final_act() -> None:
@@ -50,7 +58,6 @@ def test_guide_can_reread_the_current_scene_and_act() -> None:
 
     assert view.scene_story.title == "烈燚原"
     assert view.act_story.title == "第二幕・異象擴散"
-    assert project_player_view(at("minglin")).scene_story is None
 
 
 @pytest.mark.asyncio

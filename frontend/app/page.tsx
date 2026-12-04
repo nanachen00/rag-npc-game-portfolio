@@ -261,7 +261,12 @@ export default function Home() {
 
   const closeIntro = useCallback(() => {
     setIntroOpen(false);
-  }, []);
+    // 新遊戲沒有「抵達」的回合：關掉旅途前導時，顯示第一幕的場景卡
+    if (gameState?.turn_count === 0 && gameState.act_story) {
+      const openingCard = gameState.act_story;
+      setPrologueQueue([openingCard]);
+    }
+  }, [gameState]);
 
   useEffect(() => {
     if (acquiredItems.length === 0) return;
