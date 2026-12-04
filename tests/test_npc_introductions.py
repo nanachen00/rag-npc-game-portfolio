@@ -70,8 +70,8 @@ def test_both_fugitives_are_introduced_in_the_same_turn() -> None:
 
 @pytest.mark.asyncio
 async def test_andre_introduces_himself_in_the_opening_and_only_once(tmp_path) -> None:
-    state = GameState(session_id="intro", current_scene_id="fissure", player=PlayerState(player_id="player"))
-    state.story_progress.node_id = "fissure_arrival"
+    state = GameState(session_id="intro", current_scene_id="minglin", player=PlayerState(player_id="player"))
+    state.story_progress.node_id = "minglin_arrival"
     engine = create_database_engine(f"sqlite+aiosqlite:///{tmp_path / 'intro.db'}")
     await create_schema(engine)
     repository = SqlAlchemyGameRepository(create_async_session_factory(engine))
