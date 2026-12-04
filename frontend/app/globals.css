@@ -199,6 +199,10 @@ kbd { display: inline-block; min-width: 21px; margin-right: 7px; padding: 1px 4p
 .current-guidance { padding: 14px 16px; border: 1px solid #b69a62; background: #1b2c22; }
 .current-guidance h3 { margin: 0 0 8px; color: #f1d494; font-size: 16px; font-weight: 500; }
 .current-guidance p { margin: 0 0 10px; font-size: 13px; }
+.scene-story-guidance { margin-bottom: 12px; }
+.prologue-kind { display: block; color: #b9a77a; font-size: 12px; letter-spacing: .2em; }
+.game-overlay-card .prologue-direction { color: #f1d494; }
+.game-overlay-card .prologue-hint { color: #9c9478; font-size: 12px; margin-bottom: 14px; }
 .current-guidance strong { color: #f1d494; font-size: 12px; }
 .current-guidance ul { margin: 6px 0 10px; padding-left: 20px; color: #f3e8ca; font-size: 13px; line-height: 1.7; }
 .current-guidance .guidance-how { margin-bottom: 10px; color: #cbcbb4; }

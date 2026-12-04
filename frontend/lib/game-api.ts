@@ -84,6 +84,9 @@ export type AlanHud = {
 
 export type AlanModelResponse = { reply: string };
 
+/** 場景卡：第一次抵達場景或進入新的一幕時跳出，旅人指南可重看。 */
+export type SceneStory = { kind: "scene" | "act"; title: string; narration: string; direction: string };
+
 export type GameStateSummary = {
   session_id: string;
   player: { player_id: string; name: string; inventory: string[]; items?: PlayerItem[] };
@@ -97,6 +100,8 @@ export type GameStateSummary = {
   current_scene: PlayerScene;
   navigation?: PlayerNavigation | null;
   alan_hud?: AlanHud | null;
+  scene_story?: SceneStory | null;
+  act_story?: SceneStory | null;
   story_progress: {
     arc_id: string;
     node_id: string;
@@ -124,6 +129,7 @@ export type StoryFinding = {
 export type GameTurnResponse = {
   turn_number: number;
   state: GameStateSummary;
+  prologues?: SceneStory[];
   story: {
     dialogue: {
       speaker_type: "npc" | "narrator";

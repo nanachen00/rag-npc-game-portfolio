@@ -25,6 +25,7 @@ import {
   type Capabilities,
   type GameStateSummary,
   type GameTurnResponse,
+  type SceneStory,
   type AlanHud as AlanHudState,
   type PlayerChoice,
   type PlayerItem,
@@ -196,6 +197,7 @@ const previewScene: PlayerScene = {
 
 export default function Home() {
   const [introOpen, setIntroOpen] = useState(true);
+  const [prologueQueue, setPrologueQueue] = useState<SceneStory[]>([]);
   const [profiles, setProfiles] = useState<Record<NpcId, CharacterProfile>>({
     vidalia: previewProfile, andre: previewAndreProfile, menmesvento: previewMenmesventoProfile,
     dasso: previewDassoProfile, seth: previewSethProfile, syra: previewSyraProfile,
@@ -656,6 +658,10 @@ export default function Home() {
       if (newItems.length > 0) setAcquiredItems(newItems);
       setGameState(turn.state);
       setTrackedChoice(null);
+      if (turn.prologues?.length) {
+        const cards = turn.prologues;
+        setPrologueQueue(queue => [...queue, ...cards]);
+      }
       const count = turn.state.story_progress.findings?.length ?? 0;
       setNotice(
         turn.state.game_status === "completed"
@@ -775,6 +781,7 @@ export default function Home() {
     setInput("");
     setInputType("text");
     setIntroOpen(true);
+    setPrologueQueue([]);
     setNpcReaction(null);
     pendingActionRef.current = null;
     void initialize(id);
@@ -806,7 +813,7 @@ export default function Home() {
         onError={music.onError}
       />
       <section className="map-stage" aria-label={`斜俯視的${scene.region_name}遊戲地圖`}>
-        {sessionId && <MinglinGame key={`${sessionId}:${scene.scene_id}:${sceneImageUrl}:${scene.tilemap_url}`} backgroundUrl={sceneImageUrl} sceneId={scene.scene_id} tilemapUrl={scene.tilemap_url} sceneName={scene.display_name} npcNames={Object.fromEntries(Object.entries(profiles).map(([id, profile]) => [id, profile.name])) as Record<NpcId, string>} reaction={npcReaction} visibleNpcIds={visibleNpcIds} interactiveNpcIds={interactiveNpcIds} forwardTriggerEnabled={storyNode === "minglin_path_open" && Boolean(forwardChoice)} paused={introOpen || dialogueOpen || helpOpen || worldMapOpen || journalOpen || restartConfirm || busy || initializing || !ready} onNearChange={setNearTarget} onInteract={openDialogue} onReachForward={handleForwardReached} onZoomChange={setMapZoom} onSpringProximityChange={setSpringProximity} />}
+        {sessionId && <MinglinGame key={`${sessionId}:${scene.scene_id}:${sceneImageUrl}:${scene.tilemap_url}`} backgroundUrl={sceneImageUrl} sceneId={scene.scene_id} tilemapUrl={scene.tilemap_url} sceneName={scene.display_name} npcNames={Object.fromEntries(Object.entries(profiles).map(([id, profile]) => [id, profile.name])) as Record<NpcId, string>} reaction={npcReaction} visibleNpcIds={visibleNpcIds} interactiveNpcIds={interactiveNpcIds} forwardTriggerEnabled={storyNode === "minglin_path_open" && Boolean(forwardChoice)} paused={introOpen || prologueQueue.length > 0 || dialogueOpen || helpOpen || worldMapOpen || journalOpen || restartConfirm || busy || initializing || !ready} onNearChange={setNearTarget} onInteract={openDialogue} onReachForward={handleForwardReached} onZoomChange={setMapZoom} onSpringProximityChange={setSpringProximity} />}
         <div className="scene-vignette" aria-hidden="true" />
         <AlanHud hud={alanHud} sessionId={sessionId} stateVersion={stateVersion} compactAroundCouncil={scene.scene_id === "minglin"} onAskStart={speech.prepare} onReplay={() => { if (alanHud) speakCharacterWithTts("alan", alanHud.message); }} onSpeakReply={text => speakCharacterWithTts("alan", text)} />
 
@@ -957,6 +964,11 @@ export default function Home() {
             <section className="game-overlay-card help-card" role="dialog" aria-modal="true" aria-label="操作說明">
               <button type="button" className="overlay-close" onClick={() => setHelpOpen(false)} aria-label="關閉說明">✕</button>
               <span className="overlay-rune">✧</span><h2>旅人指南</h2>
+              {(gameState?.act_story || gameState?.scene_story) && <div className="current-guidance scene-story-guidance" aria-label="這裡的故事">
+                <h3>這裡的故事{gameState?.scene_story ? `・${gameState.scene_story.title}` : ""}</h3>
+                {gameState?.act_story && <p><strong>{gameState.act_story.title}</strong>：{gameState.act_story.narration}</p>}
+                {gameState?.scene_story && <p>{gameState.scene_story.narration}</p>}
+              </div>}
               <div className="current-guidance" aria-label="目前劇情引導">
                 <h3>現在要做什麼</h3>
                 <p>{navigation?.objective ?? "走近人物或地標，查看目前可做的事。"}</p>
@@ -966,6 +978,20 @@ export default function Home() {
               </div>
               <dl><div><dt>移動</dt><dd>左鍵點道路，或使用 WASD／方向鍵；手機可用畫面上的方向按鈕。</dd></div><div><dt>互動</dt><dd>點人物會自動走近並開啟對話；點地標可調查，靠近後也可按 E 互動。</dd></div><div><dt>旅途地圖</dt><dd>點左上角地圖或按 M 查看各地與可走路線；青色光點是目前位置，目的地依劇情逐步開放。</dd></div><div><dt>手記道具</dt><dd>按 J 或點右上「手記」查看調查線索與背包。道具可使用時，會在道具旁出現「使用」按鈕；使用結果會記入手記。</dd></div><div><dt>縮放</dt><dd>滑鼠滾輪或右側 ＋／－；手機可雙指縮放。點倍率可恢復全景。</dd></div><div><dt>轉身</dt><dd>右鍵點想面對的方向，或按 Q／R 原地轉身；手機可用 ↶／↷。</dd></div><div><dt>音樂</dt><dd>右上角按鈕可播放或關閉背景音樂。</dd></div><div><dt>說明</dt><dd>按 H 或點任務框內的「?」可重看本指南；按 Esc 關閉目前視窗。</dd></div></dl>
               <div className="overlay-actions"><button type="button" className="secondary-button" onClick={() => { setHelpOpen(false); setIntroOpen(true); }}>重看前導</button><button type="button" onClick={() => setHelpOpen(false)}>繼續探索</button></div>
+            </section>
+          </div>
+        )}
+
+        {prologueQueue.length > 0 && !introOpen && (
+          <div className="game-overlay" role="presentation">
+            <section className="game-overlay-card prologue-card" role="dialog" aria-modal="true" aria-label="場景前導">
+              <span className="overlay-rune">✧</span>
+              <small className="prologue-kind">{prologueQueue[0].kind === "act" ? "新的一幕" : "抵達新地點"}</small>
+              <h2>{prologueQueue[0].title}</h2>
+              <p>{prologueQueue[0].narration}</p>
+              <p className="prologue-direction">{prologueQueue[0].direction}</p>
+              <p className="prologue-hint">之後可按 ? 在旅人指南重看。</p>
+              <div className="overlay-actions"><button type="button" onClick={() => setPrologueQueue(queue => queue.slice(1))}>{prologueQueue.length > 1 ? "下一張" : "開始探索"}</button></div>
             </section>
           </div>
         )}

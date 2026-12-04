@@ -13,6 +13,7 @@ from backend.schemas.world_scene import WorldDiscovery, WorldSceneView
 from .alan_hud import AlanHud
 from .game_state import GameState
 from .player_choice import PlayerChoice
+from backend.schemas.scene_story import SceneStory
 
 
 class PlayerMapSceneView(BaseModel):
@@ -210,6 +211,9 @@ class PlayerViewState(BaseModel):
     world_scene: WorldSceneView | None = None
     navigation: PlayerNavigationView | None = None
     alan_hud: AlanHud | None = None
+    # 旅人指南的「這裡的故事」：目前場景與目前這一幕的場景卡
+    scene_story: SceneStory | None = None
+    act_story: SceneStory | None = None
     player: PlayerIdentityView
     npc_states: dict[str, NPCPublicStateView]
     created_at: datetime
@@ -223,6 +227,7 @@ def project_player_view(state: GameState) -> PlayerViewState:
     # projector itself consumes GameState, while this module defines the
     # player-facing projection that contains it.
     from backend.content.alan_hud import build_alan_hud
+    from backend.content.scene_prologues import current_act_story, current_scene_story
     from backend.content.items import ITEMS, remembrance_slab_text, vidalia_page_text
     from backend.content.story_findings import public_findings
     from backend.content.world_scenes import build_world_scene
@@ -251,6 +256,8 @@ def project_player_view(state: GameState) -> PlayerViewState:
         current_scene_id=state.current_scene_id,
         navigation=navigation,
         alan_hud=build_alan_hud(state, next_step=navigation.objective),
+        scene_story=current_scene_story(state),
+        act_story=current_act_story(state),
         world_scene=world,
         current_scene=PlayerSceneView(
             scene_id=scene.scene_id,
