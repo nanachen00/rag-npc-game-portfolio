@@ -64,6 +64,9 @@ def test_guide_can_reread_the_current_scene_and_act() -> None:
 async def test_travelling_to_fire_plains_returns_its_card_once(tmp_path) -> None:
     state = at("minglin_life_spring")
     state.story_progress.node_id = "ember_route_ready"
+    # 正常流程中，前一步讀懂泉面灰燼時已解鎖烈燚原，命脈之泉的卡也已看過
+    state.story_progress.unlocked_scene_ids.append("lieyi_plains")
+    state.flags[SEEN_FLAG] = ["scene:minglin_life_spring"]
     engine = create_database_engine(f"sqlite+aiosqlite:///{tmp_path / 'prologue.db'}")
     await create_schema(engine)
     repository = SqlAlchemyGameRepository(create_async_session_factory(engine))
@@ -78,8 +81,9 @@ async def test_travelling_to_fire_plains_returns_its_card_once(tmp_path) -> None
             destination_scene_id=choice.destination_scene_id, story_choice_id=choice.choice_id,
             expected_state_version=current.state_version,
         ))
-        assert [card.title for card in response.prologues] == ["烈燚原"]
         stored = await repository.get_state(state.session_id)
+        assert stored.current_scene_id == "lieyi_plains"
+        assert [card.title for card in response.prologues] == ["烈燚原"]
         assert "scene:lieyi_plains" in stored.flags[SEEN_FLAG]
     finally:
         await engine.dispose()
