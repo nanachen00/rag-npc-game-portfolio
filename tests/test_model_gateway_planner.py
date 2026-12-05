@@ -92,9 +92,14 @@ async def test_free_dialogue_sends_only_matching_revealed_knowledge(
         await create_schema(engine)
         context = NPCContextRepository(create_async_session_factory(engine))
         await context.ensure_character_definition(CHARACTER_DEFINITIONS[npc_id])
+        draft = "我聽見你的問題了。"
+        if npc_id == "vidalia":
+            draft = (
+                "泉水停止流動是因為維塔改變了輪迴。居民此後只有一條命。"
+            )
         gateway = SequenceGateway({
             "intent_summary": "Respond to the player.",
-            "npc_dialogue": [{"text": "我聽見你的問題了。"}],
+            "npc_dialogue": [{"text": draft}],
             "event_proposals": [],
         })
         planner = GatewayStoryPlanner(gateway, context)
@@ -103,13 +108,22 @@ async def test_free_dialogue_sends_only_matching_revealed_knowledge(
         parsed = parsed.model_copy(update={"target_ids": [npc_id]})
         state.current_scene_id = scene_id
 
-        await planner.propose(action, parsed, state)
+        result = await planner.propose(action, parsed, state)
 
         assert len(gateway.requests) == 1
         sent = gateway.requests[0].target_context
         assert [item.subject_key for item in sent.knowledge] == expected
         if "veta.awakening" not in expected:
             assert "居民此後只有一條命" not in sent.model_dump_json()
+        if expected == ["vidalia.life_spring"]:
+            assert result.proposed_dialogue[0].text == sent.knowledge[0].provenance["spoken_reply"]
+            assert "還不知道兩者是否有關" in result.proposed_dialogue[0].text
+        if "維塔醒來" in message and not expected:
+            assert "我也不知道維塔醒來後會怎樣" in result.proposed_dialogue[0].text
+            assert "只有一條命" not in result.proposed_dialogue[0].text
+        if expected == ["vidalia.life_spring"] or ("維塔醒來" in message and not expected):
+            assert gateway.requests[0].allowed_operations == []
+            assert result.event_proposals == []
     finally:
         await engine.dispose()
 

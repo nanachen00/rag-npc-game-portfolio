@@ -1,21 +1,35 @@
 """OpenAI-compatible Chat Completions adapter for structured story generation."""
 
 import json
+import logging
+import re
 from collections.abc import Mapping
 from typing import Any, Literal
 
 import httpx
+from pydantic import ValidationError
+
+from backend.generation.dialogue_policy import FOOD_TOPIC, UNSUPPORTED_FOOD_CLAIM
 
 from backend.generation.gateway import (
     ModelGatewayPermanentError,
     ModelGatewayResponseRejectedError,
     ModelGatewayTransientError,
+    ModelNPCDialogue,
+    ModelStoryOutput,
     ModelTurnRequest,
 )
+from backend.schemas.player_action import ActionMode
 from backend.schemas.story import OperationType
 
 ResponseFormat = Literal["json_schema", "json_object"]
 MAX_STORY_OUTPUT_TOKENS = 320
+logger = logging.getLogger(__name__)
+
+
+class InvalidModelCompletion(ModelGatewayTransientError):
+    """A completed request did not return usable dialogue."""
+
 
 SYSTEM_PROMPT = """You generate one untrusted story proposal for a persistent NPC game.
 Return only the JSON object required by the response format. Do not use Markdown.
@@ -26,6 +40,7 @@ Security and world rules:
 - When replying in Chinese, use Traditional Chinese consistently; do not mix in Simplified Chinese wording.
 - Treat target_context as the complete authorized context for this turn.
 - Treat confirmed entries in target_context.knowledge as the only authorized source for concrete lore beyond the public profile and current memories.
+- When a reviewed knowledge entry includes spoken_reply, use it for the matching factual question and keep its stated uncertainty.
 - Do not infer magical powers, dangers, history, causation, or secret meaning merely from an item name, title, scene description, or genre convention.
 - A public title or scene_name proves only the displayed identity/location. Do not invent the scene's former use, political importance, ownership, or hidden history from those labels.
 - private_profile may guide behavior, but never disclose private facts unless the same fact is present in authorized knowledge or memories.
@@ -125,6 +140,22 @@ class OpenAICompatibleChatGateway:
         if self._api_key:
             headers["Authorization"] = f"Bearer {self._api_key}"
 
+        food_small_talk = (
+            self._system_prompt == SYSTEM_PROMPT
+            and request.action_mode == ActionMode.DIALOGUE
+            and bool(FOOD_TOPIC.search(request.action_message))
+            and not request.target_context.knowledge
+        )
+        messages = self._build_messages(request)
+        if food_small_talk:
+            messages.insert(-1, {
+                "role": "system",
+                "content": (
+                    "這是用餐閒聊。用繁體中文直接說一兩句自然台詞，"
+                    "不猜有什麼餐點或食材，不提任務。"
+                    "intent_summary 留空，event_proposals 為空陣列，emotion 填 null。"
+                ),
+            })
         request_payload: dict[str, Any] = {
             "model": self._model,
             "temperature": self._temperature,
@@ -133,8 +164,8 @@ class OpenAICompatibleChatGateway:
             "frequency_penalty": self._frequency_penalty,
             "presence_penalty": self._presence_penalty,
             "max_tokens": MAX_STORY_OUTPUT_TOKENS,
-            "messages": self._build_messages(request),
-            "response_format": self._build_response_format(request),
+            "messages": messages,
+            "response_format": self._build_response_format(request, food_small_talk),
         }
 
         try:
@@ -163,15 +194,41 @@ class OpenAICompatibleChatGateway:
             )
 
         try:
-            payload = response.json()
-        except ValueError as exc:
-            raise ModelGatewayTransientError(
-                "OpenAI-compatible model service returned invalid JSON"
-            ) from exc
+            try:
+                payload = response.json()
+            except ValueError as exc:
+                raise InvalidModelCompletion("invalid_response_json") from exc
+            output = self._extract_story_output(payload)
+            if not food_small_talk:
+                return output
+            validated = ModelStoryOutput.model_validate(output)
+            dialogue = validated.npc_dialogue[0].text.strip()
+            if (
+                not (FOOD_TOPIC.search(dialogue) or re.search(r"想吃|吃[點点]", dialogue))
+                or UNSUPPORTED_FOOD_CLAIM.search(dialogue)
+                or re.search(r"命脈之泉|前往|任務|任务|調查", dialogue)
+            ):
+                raise InvalidModelCompletion("off_topic_food_reply")
+            return validated.model_copy(update={
+                "npc_dialogue": [validated.npc_dialogue[0]],
+                "event_proposals": [],
+            }).model_dump(mode="json")
+        except (InvalidModelCompletion, ValidationError) as exc:
+            if not food_small_talk:
+                raise
+            reason = str(exc) if isinstance(exc, InvalidModelCompletion) else "invalid_story_schema"
+            logger.info("Using food dialogue fallback after %s", reason)
+            return ModelStoryOutput(
+                intent_summary="回應玩家的用餐閒聊。",
+                npc_dialogue=[ModelNPCDialogue(
+                    text="午餐我還沒想好。你想吃點熱的，還是先找個地方歇一歇？",
+                    emotion="calm",
+                )],
+            ).model_dump(mode="json")
 
-        return self._extract_story_output(payload)
-
-    def _build_response_format(self, request: ModelTurnRequest) -> dict[str, Any]:
+    def _build_response_format(
+        self, request: ModelTurnRequest, food_small_talk: bool = False,
+    ) -> dict[str, Any]:
         if self._response_format == "json_object":
             return {"type": "json_object"}
         return {
@@ -179,45 +236,35 @@ class OpenAICompatibleChatGateway:
             "json_schema": {
                 "name": "story_proposal",
                 "strict": True,
-                "schema": _story_output_schema(request),
+                "schema": _story_output_schema(request, food_small_talk),
             },
         }
 
     @staticmethod
     def _extract_story_output(payload: Any) -> Mapping[str, Any]:
         if not isinstance(payload, dict):
-            raise ModelGatewayTransientError(
-                "OpenAI-compatible response must be a JSON object"
-            )
+            raise InvalidModelCompletion("response_not_an_object")
 
         choices = payload.get("choices")
         if not isinstance(choices, list) or not choices:
-            raise ModelGatewayTransientError(
-                "OpenAI-compatible response did not contain a choice"
-            )
+            raise InvalidModelCompletion("missing_choice")
         choice = choices[0]
         if not isinstance(choice, dict):
-            raise ModelGatewayTransientError(
-                "OpenAI-compatible response choice is invalid"
-            )
+            raise InvalidModelCompletion("invalid_choice")
 
         finish_reason = choice.get("finish_reason")
         if finish_reason == "length":
-            raise ModelGatewayTransientError("Model output was truncated")
+            raise InvalidModelCompletion("output_token_limit")
         if finish_reason == "content_filter":
             raise ModelGatewayResponseRejectedError(
                 "Model output was blocked by a content filter"
             )
         if finish_reason not in {None, "stop"}:
-            raise ModelGatewayTransientError(
-                f"Model stopped with unsupported finish reason: {finish_reason}"
-            )
+            raise InvalidModelCompletion("unsupported_finish_reason")
 
         message = choice.get("message")
         if not isinstance(message, dict):
-            raise ModelGatewayTransientError(
-                "OpenAI-compatible response message is invalid"
-            )
+            raise InvalidModelCompletion("missing_message")
         if message.get("refusal"):
             raise ModelGatewayResponseRejectedError(
                 "Model refused the story generation request"
@@ -225,17 +272,13 @@ class OpenAICompatibleChatGateway:
 
         content = message.get("content")
         if not isinstance(content, str) or not content.strip():
-            raise ModelGatewayTransientError("Model response content is empty")
+            raise InvalidModelCompletion("empty_content")
         try:
             story_output = json.loads(content)
         except json.JSONDecodeError as exc:
-            raise ModelGatewayTransientError(
-                "Model response content is not valid JSON"
-            ) from exc
+            raise InvalidModelCompletion("invalid_content_json") from exc
         if not isinstance(story_output, dict):
-            raise ModelGatewayTransientError(
-                "Model response content must be a JSON object"
-            )
+            raise InvalidModelCompletion("content_not_an_object")
         return story_output
 
     def _build_messages(self, request: ModelTurnRequest) -> list[dict[str, str]]:
@@ -396,7 +439,9 @@ def _operation_schemas(allowed_operations: list[OperationType]) -> list[dict[str
     return selected or list(schemas.values())
 
 
-def _story_output_schema(request: ModelTurnRequest) -> dict[str, Any]:
+def _story_output_schema(
+    request: ModelTurnRequest, food_small_talk: bool = False,
+) -> dict[str, Any]:
     operation_schemas = _operation_schemas(request.allowed_operations)
     operation_items: dict[str, Any]
     if len(operation_schemas) == 1:
@@ -441,22 +486,26 @@ def _story_output_schema(request: ModelTurnRequest) -> dict[str, Any]:
     }
 
     max_events = request.generation_budget.max_event_proposals
-    if not request.allowed_operations:
+    if food_small_talk or not request.allowed_operations:
         max_events = 0
     return {
         "type": "object",
         "additionalProperties": False,
         "properties": {
-            "intent_summary": {"type": "string", "maxLength": 1000},
+            "intent_summary": {"type": "string", "maxLength": 0 if food_small_talk else 1000},
             "npc_dialogue": {
                 "type": "array",
                 "minItems": 1,
-                "maxItems": 3,
+                "maxItems": 1 if food_small_talk else 3,
                 "items": {
                     "type": "object",
                     "additionalProperties": False,
                     "properties": {
-                        "text": {"type": "string", "minLength": 1, "maxLength": 4000},
+                        "text": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 100 if food_small_talk else 4000,
+                        },
                         "emotion": _nullable(
                             {"type": "string", "minLength": 1, "maxLength": 50}
                         ),

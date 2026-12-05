@@ -100,7 +100,7 @@ def test_game_backend_reaches_the_vidalia_lora_through_one_gateway_url(
 
     assert response.status_code == 200, response.text
     assert response.json()["story"]["dialogue"][0]["speaker_id"] == "vidalia"
-    assert "確認" in response.json()["story"]["dialogue"][0]["text"]
+    assert "還不知道兩者是否有關" in response.json()["story"]["dialogue"][0]["text"]
     assert selected_models[0] == "vidalia-lora"
     assert npc_knowledge_requests == [["vidalia.life_spring"]]
     assert selected_models[1:]

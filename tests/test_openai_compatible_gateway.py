@@ -1,6 +1,7 @@
 """OpenAI-compatible Chat Completions adapter tests."""
 
 import json
+import logging
 
 import httpx
 import pytest
@@ -85,6 +86,70 @@ def completion_response(
             ]
         },
     )
+
+
+@pytest.mark.asyncio
+async def test_food_reply_uses_short_schema_and_keeps_natural_model_dialogue() -> None:
+    sent = []
+    expected = "午餐還沒想好。你想吃點什麼？"
+
+    def handler(request):
+        sent.append(json.loads(request.content))
+        return completion_response(content=json.dumps({
+            "intent_summary": "",
+            "npc_dialogue": [{"text": expected, "emotion": None}],
+            "event_proposals": [],
+        }))
+
+    gateway = OpenAICompatibleChatGateway(
+        "https://model.example/v1", "school-model", transport=httpx.MockTransport(handler)
+    )
+    output = await gateway.generate_story(
+        make_request().model_copy(update={"action_message": "維達利亞，午餐吃什麼？"})
+    )
+
+    assert len(sent) == 1
+    fields = sent[0]["response_format"]["json_schema"]["schema"]["properties"]
+    assert fields["npc_dialogue"]["maxItems"] == 1
+    assert fields["intent_summary"]["maxLength"] == 0
+    assert fields["event_proposals"]["maxItems"] == 0
+    assert output["npc_dialogue"][0]["text"] == expected
+
+
+@pytest.mark.parametrize(
+    ("content", "finish_reason", "reason"),
+    [
+        ('{"npc_dialogue":[', "length", "output_token_limit"),
+        ("(NPC 沒有台詞)", "stop", "invalid_content_json"),
+        ('{"npc_dialogue":[]}', "stop", "invalid_story_schema"),
+        ('{"npc_dialogue":[{"text":"去命脈之泉看看。"}]}', "stop", "off_topic_food_reply"),
+        ('{"npc_dialogue":[{"text":"午餐已備好，我替你煮一碗湯。"}]}', "stop", "off_topic_food_reply"),
+    ],
+)
+@pytest.mark.asyncio
+async def test_food_reply_recovers_without_another_request_on_unusable_output(
+    content, finish_reason, reason, caplog, monkeypatch,
+) -> None:
+    posts = []
+
+    def handler(request):
+        posts.append(request.method)
+        return completion_response(content=content, finish_reason=finish_reason)
+
+    gateway = OpenAICompatibleChatGateway(
+        "https://model.example/v1", "school-model", transport=httpx.MockTransport(handler)
+    )
+    logger_name = "backend.generation.openai_compatible_gateway"
+    monkeypatch.setattr(logging.getLogger(logger_name), "disabled", False)
+    with caplog.at_level("INFO", logger=logger_name):
+        output = await gateway.generate_story(
+            make_request().model_copy(update={"action_message": "維達利亞，午餐吃什麼？"})
+        )
+
+    assert posts == ["POST"]
+    assert reason in caplog.text
+    assert "你想吃點熱的" in output["npc_dialogue"][0]["text"]
+    assert output["event_proposals"] == []
 
 
 @pytest.mark.asyncio

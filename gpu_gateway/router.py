@@ -15,6 +15,8 @@ import httpx
 from pydantic import ValidationError
 
 from backend.content.characters import CHARACTER_DEFINITIONS
+from backend.generation.dialogue_policy import FOOD_TOPIC as _FOOD_TOPIC
+from backend.generation.dialogue_policy import UNSUPPORTED_FOOD_CLAIM as _UNSUPPORTED_FOOD_CLAIM
 from backend.generation.gateway import (
     ModelGatewayPermanentError,
     ModelGatewayTransientError,
@@ -1007,7 +1009,6 @@ _UNVERIFIED_VIDALIA_LORE_PATTERNS = (
     re.compile(r"天界"),
     re.compile(r"(?:濯洗|洗淨|淨化).{0,8}(?:靈魂|怨念)"),
 )
-_FOOD_TOPIC = re.compile(r"(?:早餐|午餐|晚餐|吃什麼|吃什么|吃飯|吃饭|食物|餓|饿)")
 _GREETING_TOPIC = re.compile(r"(?:^|[，,。!！?？\s])(?:嗨|你好|哈囉|哈啰|早安|午安|晚安)")
 _RUDE_OR_FRUSTRATED_TOPIC = re.compile(
     r"(?:供三小|講三小|说什么鬼|說什麼鬼|搞什麼|烦死|煩死|聽不懂|听不懂|莫名其妙)"
@@ -1017,10 +1018,6 @@ _SHORT_CONTINUATION_TOPIC = re.compile(
 )
 _NOT_READY_TOPIC = re.compile(r"^(?:還沒|还没|沒有|没有)(?:啊|啦|呢)?[？?!！。…~～]*$")
 _ATTENTION_INTERJECTION = re.compile(r"^(?:欸+|喂|嗯+|蛤|啊+)[？?!！。…~～]*$")
-_UNSUPPORTED_FOOD_CLAIM = re.compile(
-    r"(?:午餐已備|餐點已備|準備了.{0,12}(?:餐|湯|菜)|為你煮|我可以.{0,8}煮|"
-    r"拿出.{0,8}食物|拿出自己帶|特有的.{0,10}(?:湯|菜|料理))"
-)
 _INTRODUCTION_TOPIC = re.compile(
     r"(?:自我介紹|自我介绍|你是誰|你是谁|叫什麼|叫什么|所在|哪裡|哪里)"
 )

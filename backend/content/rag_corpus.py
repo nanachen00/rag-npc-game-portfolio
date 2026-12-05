@@ -34,6 +34,9 @@ class RAGCorpusEntry(BaseModel):
     source_locator: str = Field(..., min_length=1, max_length=500)
     epistemic_status: Literal["confirmed", "provisional", "hearsay"]
     keywords: tuple[str, ...] = ()
+    spoken_reply: str | None = Field(default=None, min_length=1, max_length=250)
+    withheld_query_terms: tuple[str, ...] = ()
+    withheld_reply: str | None = Field(default=None, min_length=1, max_length=250)
 
     def as_knowledge_item(self) -> KnowledgeItem:
         return KnowledgeItem(
@@ -51,6 +54,7 @@ class RAGCorpusEntry(BaseModel):
                 "unlock_condition": self.unlock_condition,
                 "canon_version": self.canon_version,
                 "keywords": list(self.keywords),
+                **({"spoken_reply": self.spoken_reply} if self.spoken_reply else {}),
             },
         )
 
@@ -88,6 +92,38 @@ def _is_revealed(entry: RAGCorpusEntry, scene_id: str | None) -> bool:
     return False
 
 
+def _is_authorized(
+    entry: RAGCorpusEntry, npc_id: str, current_turn: int, setting_version: int,
+    scene_id: str | None,
+) -> bool:
+    return (
+        entry.session_id is None
+        and npc_id in entry.npc_ids
+        and entry.available_from_turn <= current_turn
+        and entry.canon_version == setting_version
+        and _is_revealed(entry, scene_id)
+    )
+
+
+def withheld_dialogue_reply(
+    dialogue_query: str, *, npc_id: str, current_turn: int, setting_version: int,
+    scene_id: str,
+) -> str | None:
+    """Use only the approved uncertainty line for an unrevealed, matched topic."""
+
+    question = _normalize_search_text(dialogue_query)
+    for entry in load_rag_corpus():
+        if entry.session_id is not None or not entry.withheld_reply:
+            continue
+        if _is_authorized(entry, npc_id, current_turn, setting_version, scene_id):
+            continue
+        for term in entry.withheld_query_terms:
+            alias = _normalize_search_text(term)
+            if len(alias) >= 2 and alias in question:
+                return entry.withheld_reply
+    return None
+
+
 def reviewed_knowledge_for_npc(
     npc_id: str,
     *,
@@ -101,11 +137,7 @@ def reviewed_knowledge_for_npc(
     authorized = [
         entry
         for entry in load_rag_corpus()
-        if entry.session_id is None
-        and npc_id in entry.npc_ids
-        and entry.available_from_turn <= current_turn
-        and entry.canon_version == setting_version
-        and _is_revealed(entry, scene_id)
+        if _is_authorized(entry, npc_id, current_turn, setting_version, scene_id)
     ]
     if dialogue_query is None:
         return [entry.as_knowledge_item() for entry in authorized]

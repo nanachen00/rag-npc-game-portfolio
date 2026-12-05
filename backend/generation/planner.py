@@ -8,12 +8,14 @@ from pydantic import ValidationError
 
 from backend.content.context_repository import CharacterDefinitionNotFoundError
 from backend.content.items import vidalia_page_dialogue_reference
+from backend.content.rag_corpus import withheld_dialogue_reply
 from backend.generation.gateway import (
     GenerationBudget,
     ModelGateway,
     ModelGatewayPermanentError,
     ModelGatewayResponseRejectedError,
     ModelGatewayTransientError,
+    ModelNPCDialogue,
     ModelStoryOutput,
     ModelTurnRequest,
     TurnGuidance,
@@ -128,6 +130,25 @@ class GatewayStoryPlanner:
         except CharacterDefinitionNotFoundError as exc:
             raise StoryGenerationUnavailableError("character_context_missing", 0) from exc
 
+        approved_reply = None
+        if dialogue_query is not None:
+            approved_reply = withheld_dialogue_reply(
+                dialogue_query,
+                npc_id=npc_id,
+                current_turn=state.turn_count,
+                setting_version=target_context.setting_version,
+                scene_id=state.current_scene_id,
+            )
+            if approved_reply is None and target_context.knowledge:
+                best_match = target_context.knowledge[0]
+                if (
+                    best_match.source_kind == "reviewed_rag_corpus"
+                    and best_match.epistemic_status == "confirmed"
+                ):
+                    spoken_reply = best_match.provenance.get("spoken_reply")
+                    if isinstance(spoken_reply, str) and spoken_reply.strip():
+                        approved_reply = spoken_reply
+
         if npc_id == "vidalia":
             page_reference = vidalia_page_dialogue_reference(state)
             if page_reference:
@@ -161,6 +182,8 @@ class GatewayStoryPlanner:
                 OperationType.OFFER_QUEST,
             ]
         )
+        if approved_reply is not None:
+            allowed_operations = []
         request = ModelTurnRequest(
             session_id=action.session_id,
             turn_number=state.turn_count + 1,
@@ -189,6 +212,11 @@ class GatewayStoryPlanner:
             generation_budget=GenerationBudget(max_model_calls=self._max_attempts),
         )
         output = await self._generate_valid_output(request)
+        if approved_reply is not None:
+            output = ModelStoryOutput(
+                intent_summary="依據已審核的知識與揭露條件回答。",
+                npc_dialogue=[ModelNPCDialogue(text=approved_reply, emotion="calm")],
+            )
         return StoryProposal(
             session_id=action.session_id,
             turn_number=state.turn_count + 1,
