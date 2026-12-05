@@ -278,6 +278,9 @@ kbd { display: inline-block; min-width: 21px; margin-right: 7px; padding: 1px 4p
 .game-toolbar { position:absolute;z-index:3;top:2.2%;right:1.5%;display:flex;gap:8px; }
 .game-toolbar .music-toggle { position:static; }
 .game-toolbar .speech-stop { border-color:#dbbd7e;white-space:nowrap; }
+.game-toolbar .character-speech-toggle { white-space:nowrap; }
+.game-toolbar .character-speech-toggle:disabled { opacity:.65;cursor:default; }
+.speech-feedback { margin:5px 0;color:#c6ba94;font-size:12px;line-height:1.6; }
 .speech-notice { position:absolute;z-index:5;left:50%;bottom:165px;transform:translateX(-50%);width:min(450px,calc(100vw - 32px));padding:10px 14px;border:1px solid #c7ac75;background:#16271eee;color:#f0dfbc;font-size:12px;line-height:1.7; }
 .journal-toggle { padding:7px 12px;border:1px solid #a28e62;border-radius:3px;background:#111c18eb;color:#e0cf9e;font-size:12px; }
 .journal-toggle kbd { margin:0 0 0 6px;font-size:10px;min-width:17px; }

@@ -444,6 +444,7 @@ export default function Home() {
       ]);
       setProfiles({ vidalia: character, andre, menmesvento, dasso, seth, syra });
       setGenerationMode(capabilities.generation_mode);
+      speech.setAvailable(capabilities.voice_integration === "configured");
       setPlayerChoices(await requestJson<PlayerChoice[]>(`/api/game/${id}/choices`));
       setGameState(state);
       if (state.turn_count > 0) setIntroOpen(false);
@@ -808,7 +809,7 @@ export default function Home() {
       <section className="map-stage" aria-label={`斜俯視的${scene.region_name}遊戲地圖`}>
         {sessionId && <MinglinGame key={`${sessionId}:${scene.scene_id}:${sceneImageUrl}:${scene.tilemap_url}`} backgroundUrl={sceneImageUrl} sceneId={scene.scene_id} tilemapUrl={scene.tilemap_url} sceneName={scene.display_name} npcNames={Object.fromEntries(Object.entries(profiles).map(([id, profile]) => [id, profile.name])) as Record<NpcId, string>} reaction={npcReaction} visibleNpcIds={visibleNpcIds} interactiveNpcIds={interactiveNpcIds} forwardTriggerEnabled={storyNode === "minglin_path_open" && Boolean(forwardChoice)} paused={introOpen || dialogueOpen || helpOpen || worldMapOpen || journalOpen || restartConfirm || busy || initializing || !ready} onNearChange={setNearTarget} onInteract={openDialogue} onReachForward={handleForwardReached} onZoomChange={setMapZoom} onSpringProximityChange={setSpringProximity} />}
         <div className="scene-vignette" aria-hidden="true" />
-        <AlanHud hud={alanHud} sessionId={sessionId} stateVersion={stateVersion} compactAroundCouncil={scene.scene_id === "minglin"} onAskStart={speech.prepare} onReplay={() => { if (alanHud) speakCharacterWithTts("alan", alanHud.message); }} onSpeakReply={text => speakCharacterWithTts("alan", text)} />
+        <AlanHud hud={alanHud} sessionId={sessionId} stateVersion={stateVersion} compactAroundCouncil={scene.scene_id === "minglin"} voiceEnabled={speech.canPlay} onAskStart={speech.prepare} onReplay={() => { if (alanHud) speakCharacterWithTts("alan", alanHud.message); }} onSpeakReply={text => speakCharacterWithTts("alan", text)} />
 
         <header className="location-banner" aria-label="目前場景">
           <svg className="compass-mark" viewBox="0 0 72 72" fill="none" aria-hidden="true">
@@ -825,6 +826,13 @@ export default function Home() {
 
         <div className="game-toolbar">
         {speaking && <button type="button" className="journal-toggle speech-stop" onClick={stopCharacterVoice} aria-label="停止角色語音">■ 停止語音</button>}
+        <button type="button" className={`music-toggle character-speech-toggle ${speech.canPlay ? "is-playing" : ""}`}
+          onClick={speech.toggle} disabled={!ttsSupported || speech.available !== true}
+          aria-pressed={speech.canPlay}
+          aria-label={speech.available !== true ? "角色語音尚未啟用" : speech.enabled ? "關閉角色語音" : "開啟角色語音"}
+          title={speech.available !== true ? "此遊戲目前未提供角色語音，仍可閱讀對話。" : speech.enabled ? "新回覆會自動朗讀；點擊關閉角色語音" : "點擊開啟，之後的新回覆會自動朗讀"}>
+          {speech.available === null ? "確認語音中" : speech.available === false ? "語音未啟用" : speech.enabled ? "角色語音開" : "角色語音關"}
+        </button>
         <button className="journal-toggle" onClick={()=>{stopCharacterVoice();setJournalOpen(true);setAcquiredItems([]);setDialogueOpen(false);setWorldMapOpen(false);}}>手記 {findings.length} · 道具 {gameState?.player.items?.length ?? 0} <kbd>J</kbd></button>
         {isSpring && <button type="button" className="music-toggle spring-audio-toggle"
           onClick={springAudio.toggle}
@@ -926,12 +934,12 @@ export default function Home() {
                   </div>
                 )}
                 {error && <p className="dialogue-error" role="alert">{error}</p>}
-                {speech.error && <p className="dialogue-error" role="status">{speech.error}</p>}
+                {speech.error && <p className="speech-feedback" role="status">{speech.error}</p>}
                 {(!activeLandmark || scene.scene_id === "veta_source") && <form className="dialogue-form" onSubmit={submit}>
                   <label htmlFor="dialogue-input" className="sr-only">對{activeLandmark ? "維塔" : profile.name}說話</label>
                   <input id="dialogue-input" value={input} onChange={(event) => { setInput(event.target.value); setInputType("text"); }} placeholder={ready ? (listening ? "正在聆聽……" : "說出你的想法……") : "等待後端連線……"} disabled={!ready || busy || listening} maxLength={2000} />
                   <button type="button" className={`voice-button ${listening ? "is-listening" : ""}`} onClick={toggleListening} disabled={!ready || busy || !voiceSupported} aria-label={listening ? "停止語音辨識" : "使用麥克風輸入"} title={voiceSupported ? "語音轉文字" : "瀏覽器不支援語音辨識"}>{listening ? "■" : "🎙"}</button>
-                  <button type="button" className={`voice-button ${speaking ? "is-speaking" : ""}`} onClick={() => void speakLastResponse()} disabled={!ttsSupported || !lastNpcSpeech} aria-label={speaking ? "停止播放 NPC 回覆" : "播放 AI 生成的 NPC 語音"} title={speaking ? "停止播放" : "播放 AI 生成的 NPC 語音"}>{speaking ? "■" : "🔊"}</button>
+                  <button type="button" className={`voice-button ${speaking ? "is-speaking" : ""}`} onClick={() => void speakLastResponse()} disabled={!ttsSupported || !speech.canPlay || !lastNpcSpeech} aria-label={speaking ? "停止播放 NPC 回覆" : "播放 AI 生成的 NPC 語音"} title={!speech.canPlay ? "角色語音關閉或尚未啟用" : speaking ? "停止播放" : "播放 AI 生成的 NPC 語音"}>{speaking ? "■" : "🔊"}</button>
                   <button type="submit" disabled={!ready || busy || !input.trim()}>送出 ↗</button>
                 </form>}
               </>

@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CharacterVoiceId } from "./character-voice";
-import { requestAudio } from "./game-api";
+import { ApiRequestError, requestAudio } from "./game-api";
 
 export type VoiceLine = { npcId: CharacterVoiceId; text: string };
+const PREFERENCE = "character-speech-enabled";
 
 // Unlock the same audio element during a real click/key press, before a model
 // reply arrives. This short, silent WAV does not call the speech service.
@@ -21,6 +22,8 @@ function silentWav() {
 }
 
 export function useCharacterSpeech() {
+  const [enabled, setEnabled] = useState(true);
+  const [available, setAvailability] = useState<boolean | null>(null);
   const [speaking, setSpeaking] = useState(false);
   const [error, setError] = useState("");
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -28,6 +31,9 @@ export function useCharacterSpeech() {
   const queue = useRef<VoiceLine[]>([]);
   const revision = useRef(0);
   const unlocked = useRef(false);
+  // Keep async replies and in-flight audio in sync with the latest setting.
+  const enabledRef = useRef(false);
+  const availableRef = useRef(false);
 
   const getAudio = useCallback(() => {
     audioRef.current ??= new Audio();
@@ -35,7 +41,7 @@ export function useCharacterSpeech() {
   }, []);
 
   const prime = useCallback(() => {
-    if (unlocked.current || controllerRef.current || typeof Audio === "undefined") return;
+    if (!enabledRef.current || !availableRef.current || unlocked.current || controllerRef.current || typeof Audio === "undefined") return;
     const audio = getAudio();
     audio.src = silentWav();
     void audio.play().then(() => { unlocked.current = true; }).catch(() => {});
@@ -49,9 +55,27 @@ export function useCharacterSpeech() {
     audioRef.current?.pause();
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     setSpeaking(false);
+    setError("");
   }, []);
 
+  const setAvailable = useCallback((value: boolean) => {
+    availableRef.current = value;
+    setAvailability(value);
+    if (!value) stop();
+  }, [stop]);
+
+  const toggle = useCallback(() => {
+    if (!availableRef.current) return;
+    const next = !enabledRef.current;
+    enabledRef.current = next;
+    setEnabled(next);
+    try { localStorage.setItem(PREFERENCE, next ? "on" : "off"); } catch { /* Optional preference. */ }
+    stop();
+    if (next) prime();
+  }, [stop, prime]);
+
   const enqueue = useCallback((lines: VoiceLine[]) => {
+    if (!enabledRef.current || !availableRef.current) return;
     // The API accepts 2,000 characters per request. Preserve all text and each
     // speaker's identity, including replies with several NPCs.
     for (const line of lines) {
@@ -98,15 +122,19 @@ export function useCharacterSpeech() {
       } catch (cause) {
         if (!controller.signal.aborted) {
           queue.current = [];
-          setError(cause instanceof DOMException && cause.name === "NotAllowedError"
+          if (cause instanceof ApiRequestError && cause.code === "VOICE_NOT_CONFIGURED") {
+            // Configuration can change after /capabilities was loaded. Treat
+            // this as an unavailable optional feature, not a dialogue failure.
+            setAvailable(false);
+          } else setError(cause instanceof DOMException && cause.name === "NotAllowedError"
             ? "瀏覽器尚未允許自動語音，請按喇叭播放一次。"
-            : `${cause instanceof Error ? cause.message : "語音暫時無法播放。"} 文字回覆已保留。`);
+            : "語音暫時無法播放，可按喇叭重試。文字回覆已保留。");
         }
       } finally {
         if (controllerRef.current === controller) { controllerRef.current = null; setSpeaking(false); }
       }
     })();
-  }, [getAudio]);
+  }, [getAudio, setAvailable]);
 
   const prepare = useCallback(() => { stop(); prime(); return revision.current; }, [stop, prime]);
   const speak = useCallback((lines: VoiceLine[], expectedRevision?: number) => {
@@ -118,6 +146,10 @@ export function useCharacterSpeech() {
   }, [stop, enqueue]);
 
   useEffect(() => {
+    let preference = true;
+    try { preference = localStorage.getItem(PREFERENCE) !== "off"; } catch { /* Optional preference. */ }
+    enabledRef.current = preference;
+    setEnabled(preference);
     window.addEventListener("pointerdown", prime);
     window.addEventListener("keydown", prime);
     return () => {
@@ -130,5 +162,5 @@ export function useCharacterSpeech() {
     };
   }, [prime]);
 
-  return { speaking, error, stop, speak, enqueue, prepare };
+  return { enabled, available, canPlay: enabled && available === true, toggle, setAvailable, speaking, error, stop, speak, enqueue, prepare };
 }

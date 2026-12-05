@@ -10,6 +10,7 @@ type AlanHudProps = {
   sessionId?: string;
   stateVersion?: number;
   compactAroundCouncil?: boolean;
+  voiceEnabled?: boolean;
 };
 
 const toneClassNames: Record<AlanTone, string> = {
@@ -20,7 +21,7 @@ const toneClassNames: Record<AlanTone, string> = {
   silent: styles.silent,
 };
 
-export default function AlanHud({ hud, onReplay, onSpeakReply, onAskStart, sessionId, stateVersion, compactAroundCouncil = false }: AlanHudProps) {
+export default function AlanHud({ hud, onReplay, onSpeakReply, onAskStart, sessionId, stateVersion, compactAroundCouncil = false, voiceEnabled = true }: AlanHudProps) {
   const [question, setQuestion] = useState("");
   const [reply, setReply] = useState("");
   const [error, setError] = useState("");
@@ -77,14 +78,14 @@ export default function AlanHud({ hud, onReplay, onSpeakReply, onAskStart, sessi
         </div>
         <div className={styles.valueRow}><span>因果解析度</span><strong>{hud.display_value}%</strong></div>
         <p>{hud.message}</p>
-        {reply && <div className={styles.reply}><span>通訊回覆</span><p>{reply}</p>{onSpeakReply && <button type="button" onClick={() => onSpeakReply(reply)}>播放回覆</button>}</div>}
+        {reply && <div className={styles.reply}><span>通訊回覆</span><p>{reply}</p>{onSpeakReply && <button type="button" disabled={!voiceEnabled} onClick={() => onSpeakReply(reply)}>播放回覆</button>}</div>}
         {error && <p className={styles.error} role="status">{error}</p>}
         {sessionId && <form className={styles.ask} onSubmit={ask}>
           <label htmlFor="alan-question">詢問連線</label>
           <div><input id="alan-question" value={question} onChange={event => setQuestion(event.target.value)} maxLength={500} placeholder="現在應該做什麼？" disabled={busy} /><button type="submit" disabled={busy || !question.trim()}>{busy ? "連線中…" : "傳送"}</button></div>
         </form>}
         {hud.countdown_turns !== null && <div className={styles.countdown}>倒數 <strong>{hud.countdown_turns}</strong> 回合</div>}
-        {onReplay && <button type="button" className={styles.replay} onClick={onReplay}>⌁ 播放通訊</button>}
+        {onReplay && <button type="button" className={styles.replay} disabled={!voiceEnabled} onClick={onReplay}>⌁ 播放通訊</button>}
       </div>
     </aside>
   );
