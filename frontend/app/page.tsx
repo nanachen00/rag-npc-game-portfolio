@@ -367,7 +367,7 @@ export default function Home() {
       webkitSpeechRecognition?: SpeechRecognitionConstructor;
     };
     setVoiceSupported(Boolean(speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition));
-    setTtsSupported(typeof Audio !== "undefined");
+    setTtsSupported("speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined");
     void initialize(id);
     return () => {
       recognitionRef.current?.stop();
@@ -444,7 +444,6 @@ export default function Home() {
       ]);
       setProfiles({ vidalia: character, andre, menmesvento, dasso, seth, syra });
       setGenerationMode(capabilities.generation_mode);
-      speech.setAvailable(capabilities.voice_integration === "configured");
       setPlayerChoices(await requestJson<PlayerChoice[]>(`/api/game/${id}/choices`));
       setGameState(state);
       if (state.turn_count > 0) setIntroOpen(false);
@@ -830,7 +829,7 @@ export default function Home() {
           onClick={speech.toggle} disabled={!ttsSupported || speech.available !== true}
           aria-pressed={speech.canPlay}
           aria-label={speech.available !== true ? "角色語音尚未啟用" : speech.enabled ? "關閉角色語音" : "開啟角色語音"}
-          title={speech.available !== true ? "此遊戲目前未提供角色語音，仍可閱讀對話。" : speech.enabled ? "新回覆會自動朗讀；點擊關閉角色語音" : "點擊開啟，之後的新回覆會自動朗讀"}>
+          title={speech.available !== true ? "此瀏覽器不支援角色語音，仍可閱讀對話。" : speech.enabled ? "使用免費瀏覽器語音自動朗讀；點擊關閉角色語音" : "點擊開啟免費瀏覽器語音，之後的新回覆會自動朗讀"}>
           {speech.available === null ? "確認語音中" : speech.available === false ? "語音未啟用" : speech.enabled ? "角色語音開" : "角色語音關"}
         </button>
         <button className="journal-toggle" onClick={()=>{stopCharacterVoice();setJournalOpen(true);setAcquiredItems([]);setDialogueOpen(false);setWorldMapOpen(false);}}>手記 {findings.length} · 道具 {gameState?.player.items?.length ?? 0} <kbd>J</kbd></button>
@@ -939,7 +938,7 @@ export default function Home() {
                   <label htmlFor="dialogue-input" className="sr-only">對{activeLandmark ? "維塔" : profile.name}說話</label>
                   <input id="dialogue-input" value={input} onChange={(event) => { setInput(event.target.value); setInputType("text"); }} placeholder={ready ? (listening ? "正在聆聽……" : "說出你的想法……") : "等待後端連線……"} disabled={!ready || busy || listening} maxLength={2000} />
                   <button type="button" className={`voice-button ${listening ? "is-listening" : ""}`} onClick={toggleListening} disabled={!ready || busy || !voiceSupported} aria-label={listening ? "停止語音辨識" : "使用麥克風輸入"} title={voiceSupported ? "語音轉文字" : "瀏覽器不支援語音辨識"}>{listening ? "■" : "🎙"}</button>
-                  <button type="button" className={`voice-button ${speaking ? "is-speaking" : ""}`} onClick={() => void speakLastResponse()} disabled={!ttsSupported || !speech.canPlay || !lastNpcSpeech} aria-label={speaking ? "停止播放 NPC 回覆" : "播放 AI 生成的 NPC 語音"} title={!speech.canPlay ? "角色語音關閉或尚未啟用" : speaking ? "停止播放" : "播放 AI 生成的 NPC 語音"}>{speaking ? "■" : "🔊"}</button>
+                  <button type="button" className={`voice-button ${speaking ? "is-speaking" : ""}`} onClick={() => void speakLastResponse()} disabled={!ttsSupported || !speech.canPlay || !lastNpcSpeech} aria-label={speaking ? "停止播放 NPC 回覆" : "播放 NPC 語音"} title={!speech.canPlay ? "角色語音關閉或尚未啟用" : speaking ? "停止播放" : "使用免費瀏覽器語音播放"}>{speaking ? "■" : "🔊"}</button>
                   <button type="submit" disabled={!ready || busy || !input.trim()}>送出 ↗</button>
                 </form>}
               </>
