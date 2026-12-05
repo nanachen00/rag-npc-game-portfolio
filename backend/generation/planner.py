@@ -35,6 +35,9 @@ class NPCContextProvider(Protocol):
         session_id: str,
         npc_id: str,
         current_turn: int,
+        *,
+        scene_id: str | None = None,
+        dialogue_query: str | None = None,
     ) -> NPCGenerationContext: ...
 
 
@@ -104,13 +107,23 @@ class GatewayStoryPlanner:
         parsed_action: ParsedAction,
         state: GameState,
         turn_guidance: TurnGuidance | None = None,
+        *,
+        search_dialogue_knowledge: bool = True,
     ) -> StoryProposal:
         npc_id = action.target_npc_id or "vidalia"
+        dialogue_query = (
+            action.message
+            if search_dialogue_knowledge and action.action_mode == ActionMode.DIALOGUE
+            and action.story_choice_id is None
+            else None
+        )
         try:
             target_context = await self._context_provider.get_generation_context(
                 action.session_id,
                 npc_id,
                 state.turn_count,
+                scene_id=state.current_scene_id,
+                dialogue_query=dialogue_query,
             )
         except CharacterDefinitionNotFoundError as exc:
             raise StoryGenerationUnavailableError("character_context_missing", 0) from exc

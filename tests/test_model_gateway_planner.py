@@ -7,7 +7,9 @@ from uuid import uuid4
 
 import pytest
 
-from backend.content.characters import CHARACTER_PROFILES
+from backend.content.characters import CHARACTER_DEFINITIONS, CHARACTER_PROFILES
+from backend.content.context_repository import NPCContextRepository
+from backend.database import create_async_session_factory, create_database_engine, create_schema
 from backend.generation.gateway import (
     ModelGatewayPermanentError,
     ModelGatewayResponseRejectedError,
@@ -23,7 +25,9 @@ from backend.schemas.player_action import PlayerAction
 
 
 class FixedContextProvider:
-    async def get_generation_context(self, session_id, npc_id, current_turn):
+    async def get_generation_context(
+        self, session_id, npc_id, current_turn, *, scene_id=None, dialogue_query=None,
+    ):
         return NPCGenerationContext(
             npc_id=npc_id,
             setting_version=1,
@@ -66,6 +70,48 @@ def make_inputs() -> tuple[PlayerAction, ParsedAction, GameState]:
         flags={"private_secret": True},
     )
     return action, parsed, state
+
+
+@pytest.mark.parametrize(
+    ("npc_id", "scene_id", "message", "expected"),
+    [
+        ("vidalia", "minglin", "能說說泉水的異象嗎？", ["vidalia.life_spring"]),
+        ("vidalia", "minglin", "維達利亞，午餐吃什麼？", []),
+        ("vidalia", "minglin", "古卷記下了誰的姓名？", []),
+        ("vidalia", "minglin", "維塔醒來，世界真的會消失嗎？", []),
+        ("veta", "minglin", "維塔醒來，世界真的會消失嗎？", []),
+        ("veta", "veta_source", "維塔醒來，世界真的會消失嗎？", ["veta.awakening"]),
+    ],
+)
+@pytest.mark.asyncio
+async def test_free_dialogue_sends_only_matching_revealed_knowledge(
+    tmp_path, npc_id, scene_id, message, expected,
+) -> None:
+    engine = create_database_engine(f"sqlite+aiosqlite:///{tmp_path / 'retrieval.db'}")
+    try:
+        await create_schema(engine)
+        context = NPCContextRepository(create_async_session_factory(engine))
+        await context.ensure_character_definition(CHARACTER_DEFINITIONS[npc_id])
+        gateway = SequenceGateway({
+            "intent_summary": "Respond to the player.",
+            "npc_dialogue": [{"text": "我聽見你的問題了。"}],
+            "event_proposals": [],
+        })
+        planner = GatewayStoryPlanner(gateway, context)
+        action, parsed, state = make_inputs()
+        action = action.model_copy(update={"message": message, "target_npc_id": npc_id})
+        parsed = parsed.model_copy(update={"target_ids": [npc_id]})
+        state.current_scene_id = scene_id
+
+        await planner.propose(action, parsed, state)
+
+        assert len(gateway.requests) == 1
+        sent = gateway.requests[0].target_context
+        assert [item.subject_key for item in sent.knowledge] == expected
+        if "veta.awakening" not in expected:
+            assert "居民此後只有一條命" not in sent.model_dump_json()
+    finally:
+        await engine.dispose()
 
 
 @pytest.mark.asyncio

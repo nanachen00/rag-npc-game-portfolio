@@ -4,7 +4,7 @@ from uuid import uuid4
 
 import pytest
 
-from backend.content.rag_corpus import public_knowledge_for_npc
+from backend.content.rag_corpus import reviewed_knowledge_for_npc
 from backend.generation.rule_based_planner import RuleBasedStoryPlanner
 from backend.schemas.content import MemoryItem, NPCGenerationContext
 from backend.schemas.game_state import GameState, PlayerState
@@ -22,7 +22,9 @@ class FixedContextProvider:
         self.context = context
         self.calls: list[tuple[str, str, int]] = []
 
-    async def get_generation_context(self, session_id, npc_id, current_turn):
+    async def get_generation_context(
+        self, session_id, npc_id, current_turn, *, scene_id=None, dialogue_query=None,
+    ):
         self.calls.append((session_id, npc_id, current_turn))
         return self.context
 
@@ -79,7 +81,9 @@ async def test_veta_answers_awakening_question_from_confirmed_world_rule() -> No
     context = make_context(
         npc_id="veta",
         public_profile={"name": "維塔", "scene_name": "維塔沉眠之所"},
-        knowledge=public_knowledge_for_npc("veta", current_turn=0, setting_version=1),
+        knowledge=reviewed_knowledge_for_npc(
+            "veta", current_turn=0, setting_version=1, scene_id="veta_source"
+        ),
     )
     planner = RuleBasedStoryPlanner(FixedContextProvider(context))
     action, parsed, state = make_inputs("維塔，如果妳醒來，世界和居民還會存在嗎？")

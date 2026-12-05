@@ -72,7 +72,9 @@ def test_modes_fit_the_request_field_and_hide_numbers() -> None:
 
 
 class ContextProvider:
-    async def get_generation_context(self, session_id, npc_id, current_turn):
+    async def get_generation_context(
+        self, session_id, npc_id, current_turn, *, scene_id=None, dialogue_query=None,
+    ):
         return NPCGenerationContext(
             npc_id=npc_id,
             setting_version=1,

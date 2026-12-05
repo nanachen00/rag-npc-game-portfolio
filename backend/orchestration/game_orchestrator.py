@@ -408,6 +408,7 @@ class GameOrchestrator:
                 generation_parsed_action,
                 state.model_copy(deep=True),
                 turn_guidance,
+                search_dialogue_knowledge=False,
             )
         except StoryGenerationUnavailableError:
             logger.warning("NPC generation unavailable for authored choice %s; using authored dialogue", choice.choice_id)

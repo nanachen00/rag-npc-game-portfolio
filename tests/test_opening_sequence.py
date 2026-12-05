@@ -77,7 +77,7 @@ def test_opening_starts_in_minglin_with_andre_then_reveals_vidalia(tmp_path) -> 
 
 def test_andre_free_text_advances_when_model_unavailable(tmp_path) -> None:
     class UnavailableGatewayPlanner(GatewayStoryPlanner):
-        async def propose(self, action, parsed_action, state, turn_guidance=None):
+        async def propose(self, action, parsed_action, state, turn_guidance=None, **kwargs):
             raise StoryGenerationUnavailableError("model_timeout", 1)
 
     app = create_app(

@@ -88,6 +88,20 @@ async def test_context_only_contains_authorized_npc_knowledge(context_repository
         KnowledgeRecordInput(
             session_id="context-session",
             knower_npc_id="vidalia",
+            subject_key="author_only",
+            content="已標記解鎖，但僅供作者查閱的秘密。",
+            epistemic_status="known",
+            source_kind="canon",
+            acquired_turn=1,
+            available_from_turn=1,
+            is_unlocked=True,
+            disclosure_scope=DisclosureScope.AUTHOR_ONLY,
+        )
+    )
+    await repository.add_knowledge(
+        KnowledgeRecordInput(
+            session_id="context-session",
+            knower_npc_id="vidalia",
             subject_key="future_knowledge",
             content="未來回合才能使用。",
             epistemic_status="hearsay",

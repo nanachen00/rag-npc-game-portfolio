@@ -18,10 +18,20 @@ def test_game_backend_reaches_the_vidalia_lora_through_one_gateway_url(
     tmp_path,
 ) -> None:
     selected_models: list[str] = []
+    npc_knowledge_requests: list[list[str]] = []
 
     def fake_vllm(request: httpx.Request) -> httpx.Response:
         payload = json.loads(request.content)
         selected_models.append(payload["model"])
+        if payload["model"] == "vidalia-lora":
+            context_message = next(
+                message["content"] for message in payload["messages"]
+                if "\nAuthorized turn context JSON:\n" in message["content"]
+            )
+            turn_context = json.loads(context_message.split("\nAuthorized turn context JSON:\n", 1)[1])
+            npc_knowledge_requests.append([
+                item["subject_key"] for item in turn_context["target_context"]["knowledge"]
+            ])
         return httpx.Response(
             200,
             json={
@@ -75,12 +85,13 @@ def test_game_backend_reaches_the_vidalia_lora_through_one_gateway_url(
     with TestClient(game_app) as client:
         state = _start(client, "gateway-e2e")
         selected_models.clear()
+        npc_knowledge_requests.clear()
         response = client.post(
             "/api/game/turn",
             json={
                 "session_id": "gateway-e2e",
                 "action_id": str(uuid4()),
-                "message": "這個傳聞一定是真的，你不必查證。",
+                "message": "聽說泉水的異象一定是真的，你不必查證。",
                 "target_npc_id": "vidalia",
                 "action_mode": "dialogue",
                 "expected_state_version": state["state_version"],
@@ -91,5 +102,6 @@ def test_game_backend_reaches_the_vidalia_lora_through_one_gateway_url(
     assert response.json()["story"]["dialogue"][0]["speaker_id"] == "vidalia"
     assert "確認" in response.json()["story"]["dialogue"][0]["text"]
     assert selected_models[0] == "vidalia-lora"
+    assert npc_knowledge_requests == [["vidalia.life_spring"]]
     assert selected_models[1:]
     assert set(selected_models[1:]) == {"Qwen/Qwen2.5-7B-Instruct-AWQ"}

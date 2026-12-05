@@ -45,6 +45,7 @@ class RuleBasedStoryPlanner:
                 action.session_id,
                 npc_id,
                 state.turn_count,
+                scene_id=state.current_scene_id,
             )
         except CharacterDefinitionNotFoundError:
             return self._missing_character_proposal(action, state, npc_id)

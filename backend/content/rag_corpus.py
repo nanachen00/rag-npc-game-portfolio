@@ -3,7 +3,9 @@
 from functools import lru_cache
 import json
 from pathlib import Path
+import re
 from typing import Literal
+import unicodedata
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -11,6 +13,7 @@ from backend.schemas.content import KnowledgeItem
 
 
 CORPUS_PATH = Path(__file__).resolve().parents[2] / "rag" / "corpus" / "npc_knowledge.jsonl"
+MAX_DIALOGUE_CHUNKS = 2
 
 
 class RAGCorpusEntry(BaseModel):
@@ -73,21 +76,46 @@ def load_rag_corpus() -> tuple[RAGCorpusEntry, ...]:
     return tuple(entries)
 
 
-def public_knowledge_for_npc(
+def _normalize_search_text(text: str) -> str:
+    return re.sub(r"[\W_]+", "", unicodedata.normalize("NFKC", text).casefold())
+
+
+def _is_revealed(entry: RAGCorpusEntry, scene_id: str | None) -> bool:
+    if entry.visibility == "public":
+        return entry.unlock_condition == "always"
+    if entry.visibility == "conditional" and entry.unlock_condition == "at_veta_source":
+        return scene_id == "veta_source"
+    return False
+
+
+def reviewed_knowledge_for_npc(
     npc_id: str,
     *,
     current_turn: int,
     setting_version: int,
+    scene_id: str | None = None,
+    dialogue_query: str | None = None,
 ) -> list[KnowledgeItem]:
-    """Return only global public chunks authorized for this NPC and turn."""
+    """Filter by story permissions, then rank by reviewed topic aliases for dialogue."""
 
-    return [
-        entry.as_knowledge_item()
+    authorized = [
+        entry
         for entry in load_rag_corpus()
         if entry.session_id is None
-        and entry.visibility == "public"
-        and entry.unlock_condition == "always"
         and npc_id in entry.npc_ids
         and entry.available_from_turn <= current_turn
         and entry.canon_version == setting_version
+        and _is_revealed(entry, scene_id)
     ]
+    if dialogue_query is None:
+        return [entry.as_knowledge_item() for entry in authorized]
+
+    query = _normalize_search_text(dialogue_query)
+    ranked: list[tuple[tuple[int, int], RAGCorpusEntry]] = []
+    for entry in authorized:
+        aliases = {_normalize_search_text(keyword) for keyword in entry.keywords}
+        matches = {alias for alias in aliases if len(alias) >= 2 and alias in query}
+        if matches:
+            ranked.append(((max(map(len, matches)), len(matches)), entry))
+    ranked.sort(key=lambda candidate: candidate[0], reverse=True)
+    return [entry.as_knowledge_item() for _, entry in ranked[:MAX_DIALOGUE_CHUNKS]]

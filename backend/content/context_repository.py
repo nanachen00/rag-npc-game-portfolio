@@ -3,7 +3,7 @@
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from backend.content.rag_corpus import public_knowledge_for_npc
+from backend.content.rag_corpus import reviewed_knowledge_for_npc
 from backend.database.models import (
     CharacterDefinitionRecord,
     CommitmentRecord,
@@ -16,6 +16,7 @@ from backend.database.models import (
 from backend.schemas.content import (
     CharacterDefinition,
     ConversationMessage,
+    DisclosureScope,
     KnowledgeItem,
     KnowledgeRecordInput,
     MemoryItem,
@@ -192,6 +193,9 @@ class NPCContextRepository:
         session_id: str,
         npc_id: str,
         current_turn: int,
+        *,
+        scene_id: str | None = None,
+        dialogue_query: str | None = None,
     ) -> NPCGenerationContext:
         """Return backend-only context after enforcing all current authorization filters."""
 
@@ -207,6 +211,10 @@ class NPCContextRepository:
                     KnowledgeRecord.knower_npc_id == npc_id,
                     KnowledgeRecord.is_unlocked.is_(True),
                     KnowledgeRecord.available_from_turn <= current_turn,
+                    KnowledgeRecord.acquired_turn <= current_turn,
+                    KnowledgeRecord.disclosure_scope.in_(
+                        (DisclosureScope.PUBLIC.value, DisclosureScope.CONDITIONAL.value)
+                    ),
                 )
                 .order_by(KnowledgeRecord.acquired_turn, KnowledgeRecord.knowledge_id)
             )
@@ -302,10 +310,12 @@ class NPCContextRepository:
                 if isinstance(topic, str) and topic.strip()
             )
 
-        reviewed_knowledge = public_knowledge_for_npc(
+        reviewed_knowledge = reviewed_knowledge_for_npc(
             npc_id,
             current_turn=current_turn,
             setting_version=definition.setting_version,
+            scene_id=scene_id,
+            dialogue_query=dialogue_query,
         )
 
         return NPCGenerationContext(
