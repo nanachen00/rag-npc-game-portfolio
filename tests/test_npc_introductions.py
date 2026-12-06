@@ -102,8 +102,9 @@ def test_seth_tells_his_story_when_the_player_waits() -> None:
     assert "seth_wait_for_story" not in ids("seth")
     state.story_progress.completed_choice_ids.append("seth_offer_to_listen")
     assert ids("seth")[-1] == "seth_wait_for_story"
+    assert "seth_offer_to_listen" not in ids("seth")
     state.story_progress.completed_choice_ids.append("seth_wait_for_story")
-    assert "seth_wait_for_story" not in ids("seth")
+    assert ids("seth") == ["seth_ask_1", "seth_ask_2"]
 
 
 @pytest.mark.parametrize(

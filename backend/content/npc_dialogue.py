@@ -47,7 +47,7 @@ NPC_DIALOGUE_CHOICES = {
         NPCDialogueDefinition("seth_ask_1", "詢問去向", "你想往哪個方向走？", _SETH_REPLY, "wary"),
         NPCDialogueDefinition("seth_ask_2", "詢問風沙", "流塵谷最近的風沙有什麼變化？", _SETH_REPLY, "guarded"),
         NPCDialogueDefinition("seth_offer_to_listen", "表示願意先聽", "我不替你決定去向；你可以先說發生了什麼。",
-            "你願意先聽？……我沒想到。先別靠太近，讓我把話說完。", "surprised"),
+            "你願意先聽？……我沒想到。先別靠太近，讓我把話說完。", "surprised", keep_authored_dialogue=True),
     ),
     "syra": (
         NPCDialogueDefinition("syra_ask_1", "詢問記錄盒", "你懷裡的記錄盒是做什麼的？", _SYRA_REPLY, "guarded"),
@@ -131,11 +131,10 @@ def npc_dialogue_definitions(npc_id: str, completed_choice_ids: set[str]) -> tup
             return SETH_AFTER_REPORT if npc_id == "seth" else SYRA_AFTER_REPORT
         if "border_help_both" in completed_choice_ids:
             return SETH_AFTER_HELP if npc_id == "seth" else SYRA_AFTER_HELP
-    if (
-        npc_id == "seth"
-        and "seth_offer_to_listen" in completed_choice_ids
-        and SETH_WAIT_ID not in completed_choice_ids
-        and "border_ignore" not in completed_choice_ids
-    ):
-        return (*NPC_DIALOGUE_CHOICES["seth"], SETH_WAIT)
+    if npc_id == "seth" and "seth_offer_to_listen" in completed_choice_ids:
+        # 表示願意先聽之後，這個選項就不再出現；改成可以安靜等他說完（只能一次）
+        remaining = tuple(choice for choice in NPC_DIALOGUE_CHOICES["seth"] if choice.choice_id != "seth_offer_to_listen")
+        if SETH_WAIT_ID not in completed_choice_ids and "border_ignore" not in completed_choice_ids:
+            return (*remaining, SETH_WAIT)
+        return remaining
     return NPC_DIALOGUE_CHOICES.get(npc_id, ())
