@@ -9,6 +9,7 @@ from uuid import UUID
 from backend.content.characters import NPC_SCENES, npc_is_present
 from backend.content.demo_story import DemoStoryChoiceDefinition, available_demo_story_choices, find_available_demo_story_choice
 from backend.content.ending_epilogue import ending_epilogue_text
+from backend.content.scene_prologues import collect_new_prologues
 from backend.orchestration.world_commands import build_world_command_proposal
 from backend.orchestration.input_classification import contains_non_negated_phrase, explicitly_requests_authored_event
 from backend.database.repository import (
@@ -315,12 +316,15 @@ class GameOrchestrator:
                 speaker_name="旁白",
                 text=epilogue,
             ))
+        # 第一次抵達場景或進入新的一幕：附上場景卡並記為已看過，存檔一起保存
+        prologues = collect_new_prologues(updated_state)
         response = GameTurnResponse(
             session_id=action.session_id,
             turn_number=updated_state.turn_count,
             parsed_action=parsed_action,
             story=story,
             state=project_player_view(updated_state),
+            prologues=prologues,
         )
 
         try:
