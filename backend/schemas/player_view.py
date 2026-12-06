@@ -42,6 +42,7 @@ def project_navigation(state: GameState) -> PlayerNavigationView:
     from backend.content.characters import CHARACTER_PROFILES
 
     choices = build_player_choices(state, [])
+    choices_by_id = {choice.choice_id: choice for choice in choices}
     routes = {c.destination_scene_id: c for c in choices if c.destination_scene_id}
     from backend.content.demo_story import ITEM_DISCOVERY_CHOICE_IDS
 
@@ -60,6 +61,12 @@ def project_navigation(state: GameState) -> PlayerNavigationView:
         objective = "下一步：沿著鳴霖前方道路往前走，抵達議會庭。"
     elif state.story_progress.node_id == "minglin_council":
         objective = "下一步：與維達利亞交談。"
+    elif "return_to_minglin_for_veta" in choices_by_id:
+        label = choices_by_id["return_to_minglin_for_veta"].label
+        objective = f"下一步：選擇「{label}」，回到平衡議會後走近維達利亞交談。"
+    elif "enter_veta_source" in choices_by_id:
+        label = choices_by_id["enter_veta_source"].label
+        objective = f"下一步：可先與維達利亞交談；準備好後選擇「{label}」，沿水脈前往命脈之泉源頭。"
     elif state.current_scene_id == "veta_source" and state.story_progress.node_id == "veta_final_choice":
         objective = "下一步：面對維塔，查看目前可選的結局與行動。"
     elif decisions:
@@ -93,6 +100,8 @@ def project_navigation(state: GameState) -> PlayerNavigationView:
         route = routes.get(scene.scene_id)
         hint = (
             "你目前在這裡。" if current else
+            "抵達平衡議會後，走近維達利亞交談。" if route and route.choice_id == "return_to_minglin_for_veta" else
+            "前往命脈之泉源頭，與維塔見面。" if route and route.choice_id == "enter_veta_source" else
             "這條路線現在可以出發。" if route else
             "先在命脈之泉或符石林調查線索。" if not unlocked else
             "目前沒有直達路線，請依當前調查繼續探索。"
