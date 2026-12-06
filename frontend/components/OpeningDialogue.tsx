@@ -53,9 +53,11 @@ export default function OpeningDialogue({ onComplete }: Props) {
           <button type="button" className="close-dialogue opening-skip" onClick={(event) => { event.stopPropagation(); onComplete(); }} aria-label="跳過開場對話">跳過 ›</button>
         </div>
         <div className="dialogue-history" aria-live="polite">
-          <p className={line.speaker === "艾倫" ? "line-npc" : "line-player"}><span>{line.speaker}：</span>{line.text}</p>
+          {line.speaker === "艾倫"
+            ? <p className="line-npc"><span>艾倫：</span>{line.text}</p>
+            : <p className="line-player">{line.text}</p>}
         </div>
-        <p className="dialogue-next">{isLast ? "點一下開始探索" : "點一下或按 Enter 繼續"}（{index + 1}／{OPENING_LINES.length}）</p>
+        <p className="dialogue-next">{isLast ? "點一下開始探索" : "點一下或按 Enter 繼續"}</p>
       </div>
     </section>
   );

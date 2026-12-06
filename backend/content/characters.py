@@ -37,7 +37,7 @@ CHARACTER_PROFILES: dict[str, CharacterProfile] = {
         scene_name="鳴霖・平衡議會",
         portrait_url="/images/andre.png",
         description="長年在各地邊界調查的精靈，正在查找命脈之泉與林地異象的線索。",
-        greeting="我是安德烈，鳴霖的精靈，平常在各地邊界追查裂隙。我剛從林地邊緣回來。最近的地脈有些異動；你在路上看見什麼異常嗎？",
+        greeting="站住。我是安德烈，鳴霖的精靈，負責巡查各地邊界。這片林地的入口很少有外人出現——你是誰？來這裡做什麼？",
     ),
     "menmesvento": CharacterProfile(
         npc_id="menmesvento",
