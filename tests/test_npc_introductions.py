@@ -18,7 +18,7 @@ from gpu_gateway.alan import AlanAdapter
 from gpu_gateway.config import DEFAULT_NPC_MODEL_MAP, GatewaySettings
 
 
-@pytest.mark.parametrize("npc_id", ["vidalia", "andre", "menmesvento", "dasso", "seth", "syra"])
+@pytest.mark.parametrize("npc_id", ["vidalia", "menmesvento", "dasso", "seth", "syra"])
 def test_map_npc_greeting_introduces_the_character(npc_id) -> None:
     profile = CHARACTER_PROFILES[npc_id]
 
@@ -29,8 +29,15 @@ def test_seth_now_gives_his_name_in_the_greeting() -> None:
     assert "別叫我的名字" not in CHARACTER_PROFILES["seth"].greeting
 
 
+def test_andre_questions_the_stranger_before_introducing_himself() -> None:
+    greeting = CHARACTER_PROFILES["andre"].greeting
+
+    assert "我是安德烈" not in greeting
+    assert "你是誰" in greeting
+
+
 @pytest.mark.asyncio
-async def test_first_reply_is_not_prefixed_with_another_introduction(tmp_path) -> None:
+async def test_andre_introduces_himself_after_the_player_answers(tmp_path) -> None:
     state = GameState(session_id="intro", current_scene_id="minglin", player=PlayerState(player_id="player"))
     state.story_progress.node_id = "minglin_arrival"
     engine = create_database_engine(f"sqlite+aiosqlite:///{tmp_path / 'intro.db'}")
@@ -48,7 +55,7 @@ async def test_first_reply_is_not_prefixed_with_another_introduction(tmp_path) -
             expected_state_version=current.state_version,
         ))
         andre_lines = [line.text for line in response.story.dialogue if line.speaker_id == "andre"]
-        assert andre_lines and all("我是安德烈" not in text for text in andre_lines)
+        assert andre_lines and andre_lines[0].startswith("……我是安德烈")
     finally:
         await engine.dispose()
 
@@ -68,3 +75,15 @@ def test_alan_adapter_uses_the_gateway_route_key() -> None:
 
     assert result.reply == "先找安德烈。"
     assert seen["model"] == "alan-lora"
+
+
+def test_dasso_refuses_with_a_hint_until_told_what_the_player_saw() -> None:
+    from backend.content.demo_story import DEMO_STORY_CHOICES
+    from backend.content.npc_dialogue import NPC_DIALOGUE_BY_ID
+
+    refusal = NPC_DIALOGUE_BY_ID["dasso_ask_1"]
+    assert refusal.response_text == "聖火與長老會的事，我沒有義務要告訴你。"
+    assert refusal.aside_text and refusal.keep_authored_dialogue
+    tell = next(choice for choice in DEMO_STORY_CHOICES if choice.choice_id == "tell_dasso_fire_observation")
+    assert tell.required_completed_choice_ids == ("observe_sacred_fire",)
+    assert tell.keep_authored_dialogue

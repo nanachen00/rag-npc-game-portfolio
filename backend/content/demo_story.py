@@ -61,6 +61,10 @@ class DemoStoryChoiceDefinition:
     required_inventory_ids: tuple[str, ...] = ()
     # 選完後把指定角色的關係值至少拉到這個數（規格 v3：安德烈引薦讓門梅司文托回到 20）
     relation_floor: tuple[tuple[str, int], ...] = ()
+    # 回覆後另起一行的旁白小字（以括號顯示），例如現場狀況或提示
+    aside_text: str | None = None
+    # 劇情關鍵台詞：AI 模式也照寫好的台詞說，不交給模型重新生成
+    keep_authored_dialogue: bool = False
 
     def to_player_choice(self) -> PlayerChoice:
         return PlayerChoice(
@@ -154,11 +158,12 @@ DEMO_STORY_CHOICES: tuple[DemoStoryChoiceDefinition, ...] = (
         "minglin",
         "與安德烈交談",
         "我回答安德烈：我剛在這裡醒來，想不起自己從哪裡來。",
-        "……連自己從哪裡來都說不清楚，身上還帶著陌生的氣息。我不能放你在林地裡亂走。沿著前方的路去議會庭，維達利亞會判斷你是什麼人——我會在後面看著。",
+        "……我是安德烈，鳴霖的精靈，負責巡查各地邊界。你連自己從哪裡來都說不清楚，身上還帶著陌生的氣息，我不能放你在林地裡亂走。沿著前方的路去議會庭，維達利亞會判斷你是什麼人——我會在後面看著。",
         "minglin_path_open",
         "鳴霖・前往議會庭",
         action_mode=ActionMode.DIALOGUE,
         target_npc_id="andre",
+        keep_authored_dialogue=True,
     ),
     _choice(
         "walk_to_council",
@@ -408,11 +413,28 @@ DEMO_STORY_CHOICES: tuple[DemoStoryChoiceDefinition, ...] = (
         "lieyi_plains",
         "觀察聖火輪迴",
         "我觀察木乃伊進入聖火後的轉生規則。",
-        "聖火不是單純的毀滅：它把木乃伊送回人族，讓兩族爭奪同一批靈魂的矛盾顯現出來。",
+        "聖火不只是單純的輪迴信仰：人族將木乃伊也丟入聖火之中加入輪迴，兩族間不同的生死觀造成無解的矛盾與紛爭。",
         "demo_fire_complete",
         "Demo 完成：輪迴的代價",
         visual_signal="ember",
         reveal_clue_ids=("sacred_fire_cycle",),
+        aside_text="這個聖火的火焰忽大忽小，似乎不太穩定。",
+    ),
+    # 觀察過聖火之後，才能把看到的現象告訴達索，換得他的回應（只能一次）
+    _choice(
+        "tell_dasso_fire_observation",
+        "demo_fire_complete",
+        "lieyi_plains",
+        "告知達索你觀察到的現象",
+        "我告訴達索：聖火的火焰忽大忽小，很不穩定，連木乃伊也被送進火裡輪迴。",
+        "……你倒是看得仔細。聖火燒去前世的記憶，讓靈魂重新開始，這是人族的根本。火焰最近確實不太穩，長老會自然會處理——用不著外人操心。",
+        "demo_fire_complete",
+        "Demo 完成：輪迴的代價",
+        action_mode=ActionMode.DIALOGUE,
+        target_npc_id="dasso",
+        required_completed_choice_ids=("observe_sacred_fire",),
+        once_group="tell_dasso_fire_observation",
+        keep_authored_dialogue=True,
     ),
     _choice(
         "question_fire_elder_motive",
@@ -1634,6 +1656,8 @@ def available_npc_dialogue_choices(state: GameState, npc_id: str) -> tuple[DemoS
             state.story_progress.node_id, state.story_progress.chapter_title,
             action_mode=ActionMode.DIALOGUE, target_npc_id=npc_id,
             emotion=definition.emotion,
+            aside_text=definition.aside_text,
+            keep_authored_dialogue=definition.keep_authored_dialogue,
         )
         for definition in NPC_DIALOGUE_CHOICES.get(npc_id, ())
     )

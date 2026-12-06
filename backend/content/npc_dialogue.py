@@ -10,9 +10,12 @@ class NPCDialogueDefinition:
     message: str
     response_text: str
     emotion: str = "attentive"
+    aside_text: str | None = None  # 回覆後的旁白小字（括號），例如提示
+    keep_authored_dialogue: bool = False  # AI 模式也保留寫好的台詞，不交給模型改說
 
 
-_ELDER_REPLY = "聖火與長老會的事，得依現場證據談。你看見了什麼異常？"
+_ELDER_REPLY = "聖火與長老會的事，我沒有義務要告訴你。"
+_ELDER_HINT = "提示：告知達索你在聖火觀察到的現象。"
 _SETH_REPLY = "風把每條路都吹得模糊。我還在找能走出去的方向。"
 _SYRA_REPLY = "這只盒子裝著我不想遺失的記錄。其他事，等我確定能信任你再說。"
 
@@ -36,8 +39,10 @@ NPC_DIALOGUE_CHOICES = {
             "我記下願意留下的名字與親眼可證的往事。書頁上還有許多未釐清的痕跡，現在不能把猜測當成答案。", "thoughtful"),
     ),
     "dasso": (
-        NPCDialogueDefinition("dasso_ask_1", "詢問聖火", "這裡的聖火目前有什麼異常？", _ELDER_REPLY, "firm"),
-        NPCDialogueDefinition("dasso_ask_2", "詢問長老會", "長老會正在調查什麼？", _ELDER_REPLY, "guarded"),
+        NPCDialogueDefinition("dasso_ask_1", "詢問聖火", "這裡的聖火目前有什麼異常？", _ELDER_REPLY, "firm",
+            aside_text=_ELDER_HINT, keep_authored_dialogue=True),
+        NPCDialogueDefinition("dasso_ask_2", "詢問長老會", "長老會正在調查什麼？", _ELDER_REPLY, "guarded",
+            aside_text=_ELDER_HINT, keep_authored_dialogue=True),
     ),
     "seth": (
         NPCDialogueDefinition("seth_ask_1", "詢問去向", "你想往哪個方向走？", _SETH_REPLY, "wary"),
