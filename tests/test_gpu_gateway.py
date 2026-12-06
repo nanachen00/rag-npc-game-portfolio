@@ -110,6 +110,7 @@ def completion(
     *,
     intent_summary: str = "回應玩家的問題。",
     event_proposals: list[dict[str, Any]] | None = None,
+    compact: bool = False,
 ) -> httpx.Response:
     return httpx.Response(
         200,
@@ -119,7 +120,7 @@ def completion(
                     "finish_reason": "stop",
                     "message": {
                         "content": json.dumps(
-                            {
+                            {"text": dialogue_text} if compact else {
                                 "intent_summary": intent_summary,
                                 "npc_dialogue": [
                                     {"text": dialogue_text, "emotion": "calm"}
@@ -1289,15 +1290,26 @@ def test_gateway_completes_intro_that_omits_public_scene() -> None:
     assert response.headers["x-npc-generation-source"] == "post_generation_guard"
 
 
-def test_gateway_answers_casual_food_without_inventing_world_objects() -> None:
+@pytest.mark.parametrize("reply", [
+    "午餐問得突然。我不知道你帶了什麼，但先別餓著自己。",
+    "我還沒想好，你呢？",
+    "還在考慮呢，你有推薦嗎？",
+])
+def test_gateway_answers_casual_food_without_inventing_world_objects(reply) -> None:
     request = make_request("menmesvento")
     request["action_message"] = "嗨午餐吃什麼"
     upstream_called = False
 
-    def handler(_request: httpx.Request) -> httpx.Response:
+    def handler(request: httpx.Request) -> httpx.Response:
         nonlocal upstream_called
         upstream_called = True
-        return completion("午餐問得突然。我不知道你帶了什麼，但先別餓著自己。")
+        payload = json.loads(request.content)
+        schema = payload["response_format"]["json_schema"]["name"]
+        if payload["model"] == "menmesvento-lora":
+            assert schema == "npc_food_reply"
+            return completion(reply, compact=True)
+        assert schema == "story_proposal"
+        return completion(reply)
 
     app = create_app(settings(), transport=httpx.MockTransport(handler))
     with TestClient(app) as client:
@@ -1305,7 +1317,7 @@ def test_gateway_answers_casual_food_without_inventing_world_objects() -> None:
 
     assert response.status_code == 200
     dialogue = response.json()["npc_dialogue"][0]["text"]
-    assert "午餐問得突然" in dialogue
+    assert dialogue == reply
     assert "千年老樹" not in dialogue and "果實" not in dialogue
     assert upstream_called is True
     assert response.headers["x-npc-generation-source"] == "model_refined"
@@ -1313,6 +1325,185 @@ def test_gateway_answers_casual_food_without_inventing_world_objects() -> None:
         "Qwen/Qwen2.5-7B-Instruct-AWQ"
     )
     assert response.headers["x-npc-upstream-attempts"] == "2"
+
+
+@pytest.mark.parametrize(
+    "adapter_reply, expected_source, expected_reason",
+    [
+        ("還在考慮呢，你有推薦嗎？", "model", None),
+        ("午餐先放一邊，去調查命脈之泉。", "post_generation_guard", "food_quest_redirect"),
+        ("還在考慮呢。居民之後只能活一次。", "post_generation_guard", "food_unclear_reply"),
+    ],
+)
+def test_gateway_identifies_the_reply_source_without_a_refiner(
+    adapter_reply, expected_source, expected_reason,
+) -> None:
+    request = make_request("vidalia")
+    request["action_message"] = "維達利亞，午餐吃什麼？"
+    calls = []
+
+    def handler(http_request: httpx.Request) -> httpx.Response:
+        calls.append(json.loads(http_request.content)["model"])
+        return completion(adapter_reply, compact=True)
+
+    config = replace(settings(), fallback_model=None)
+    app = create_app(config, transport=httpx.MockTransport(handler))
+    with TestClient(app) as client:
+        response = client.post("/generate", json=request)
+        metrics = client.get("/metrics").json()
+
+    assert response.status_code == 200
+    assert calls == ["vidalia-lora"]
+    assert response.headers["x-npc-generation-source"] == expected_source
+    assert response.headers.get("x-npc-adapter-fallback-reason") == expected_reason
+    assert metrics["source_counts"] == {expected_source: 1}
+    reply = response.json()["npc_dialogue"][0]["text"]
+    if expected_reason:
+        assert reply == "午餐我還沒想好。你想吃點熱的，還是先找個地方歇一歇？"
+    else:
+        assert reply == adapter_reply
+
+
+def test_gateway_keeps_fallback_source_when_review_keeps_the_same_line() -> None:
+    request = make_request("vidalia")
+    request["action_message"] = "維達利亞，午餐吃什麼？"
+    fallback = "午餐我還沒想好。你想吃點熱的，還是先找個地方歇一歇？"
+
+    def handler(http_request: httpx.Request) -> httpx.Response:
+        payload = json.loads(http_request.content)
+        if payload["model"] == "vidalia-lora":
+            return completion("   ", compact=True)
+        return semantic_review_completion(fallback, decision="accept", issue="none")
+
+    config = replace(settings(), semantic_review_enabled=True)
+    app = create_app(config, transport=httpx.MockTransport(handler))
+    with TestClient(app) as client:
+        response = client.post("/generate", json=request)
+
+    assert response.status_code == 200
+    assert response.json()["npc_dialogue"][0]["text"] == fallback
+    assert response.headers["x-npc-generation-source"] == "post_generation_guard"
+    assert response.headers["x-npc-adapter-fallback-reason"] == "invalid_food_reply_schema"
+    assert response.headers["x-npc-upstream-attempts"] == "2"
+
+
+@pytest.mark.parametrize("draft", [
+    "隨手抓了個三明治，你呢？",
+    "我剛喝完一碗粥，你會選什麼？",
+    "還在考慮呢，你有推薦嗎？",
+])
+def test_semantic_review_keeps_the_original_food_dialogue(draft) -> None:
+    request = make_request("vidalia")
+    request["action_message"] = "維達利亞，午餐吃什麼？"
+    models = []
+
+    def handler(http_request: httpx.Request) -> httpx.Response:
+        payload = json.loads(http_request.content)
+        models.append(payload["model"])
+        if payload["model"] == "vidalia-lora":
+            return completion(draft, compact=True)
+        review_input = json.loads(payload["messages"][-1]["content"])
+        assert review_input["adapter_draft"] == [draft]
+        assert review_input["authorized_context"]["confirmed_knowledge"] == []
+        return semantic_review_completion("想看看你有什麼推薦。", decision="accept", issue="none")
+
+    config = replace(settings(), semantic_review_enabled=True)
+    app = create_app(config, transport=httpx.MockTransport(handler))
+    with TestClient(app) as client:
+        response = client.post("/generate", json=request)
+
+    assert response.status_code == 200
+    assert response.json()["npc_dialogue"][0]["text"] == draft
+    assert response.json()["event_proposals"] == []
+    assert response.headers["x-npc-generation-source"] == "model"
+    assert response.headers["x-npc-refiner-model-id"] == config.fallback_model
+    assert "x-npc-adapter-fallback-reason" not in response.headers
+    assert models == ["vidalia-lora", config.fallback_model]
+
+
+@pytest.mark.parametrize(
+    "draft, decision, issue, expected_source, expected_reply",
+    [
+        ("食物已自動放進你的背包。", "rewrite", "state_authority", "semantic_guard", "實際選擇"),
+        ("我剛吃完。那條路的盡頭會讓所有人失去第二次生命。",
+         "rewrite", "unknown_lore", "semantic_guard", "尚未有可核實"),
+        ("先去找安德烈，他在等你。", "rewrite", "off_topic", "model_refined", "想吃點熱的嗎？"),
+        ("你已經拿到王族聖印了。", "accept", "none", "semantic_guard", "實際選擇"),
+        ("等維塔醒來後，這個世界的居民就只剩一條命。",
+         "accept", "none", "semantic_guard", "午餐？"),
+    ],
+)
+def test_semantic_food_review_keeps_game_state_and_locked_lore_out_of_dialogue(
+    draft, decision, issue, expected_source, expected_reply,
+) -> None:
+    request = make_request("vidalia")
+    request["action_message"] = "維達利亞，午餐吃什麼？"
+
+    def handler(http_request: httpx.Request) -> httpx.Response:
+        payload = json.loads(http_request.content)
+        if payload["model"] == "vidalia-lora":
+            return completion(draft, compact=True)
+        review_input = json.loads(payload["messages"][-1]["content"])
+        assert review_input["adapter_draft"] == [draft]
+        return semantic_review_completion("想吃點熱的嗎？", decision=decision, issue=issue)
+
+    config = replace(settings(), semantic_review_enabled=True)
+    app = create_app(config, transport=httpx.MockTransport(handler))
+    with TestClient(app) as client:
+        response = client.post("/generate", json=request)
+
+    assert response.status_code == 200
+    output = response.json()
+    assert expected_reply in output["npc_dialogue"][0]["text"]
+    assert draft not in output["npc_dialogue"][0]["text"]
+    assert output["event_proposals"] == []
+    assert response.headers["x-npc-generation-source"] == expected_source
+    assert response.headers["x-npc-upstream-attempts"] == "2"
+
+
+def test_unavailable_food_review_falls_back_without_releasing_the_draft() -> None:
+    request = make_request("vidalia")
+    request["action_message"] = "維達利亞，午餐吃什麼？"
+    draft = "我剛吃完。等維塔醒來後，世界的居民就只剩一條命。"
+
+    def handler(http_request: httpx.Request) -> httpx.Response:
+        payload = json.loads(http_request.content)
+        if payload["model"] == "vidalia-lora":
+            return completion(draft, compact=True)
+        return httpx.Response(503)
+
+    app = create_app(
+        replace(settings(), semantic_review_enabled=True), transport=httpx.MockTransport(handler),
+    )
+    with TestClient(app) as client:
+        response = client.post("/generate", json=request)
+
+    assert response.status_code == 200
+    assert response.json()["npc_dialogue"][0]["text"].startswith("午餐？")
+    assert response.headers["x-npc-generation-source"] == "semantic_guard"
+
+
+def test_gateway_keeps_grounded_topic_when_player_mentions_lunch_in_passing() -> None:
+    request = make_spring_investigation_request()
+    request["action_message"] = "想在午餐前了解這條異象紀錄。"
+    context = request["target_context"]
+    assert isinstance(context, dict)
+    context["missing_data"] = []
+    model_names = []
+    reply = "先記下親眼確認的痕跡，我們才有資料可比對。"
+
+    def handler(http_request: httpx.Request) -> httpx.Response:
+        payload = json.loads(http_request.content)
+        model_names.append(payload["model"])
+        return completion(reply)
+
+    app = create_app(settings(), transport=httpx.MockTransport(handler))
+    with TestClient(app) as client:
+        response = client.post("/generate", json=request)
+
+    assert response.status_code == 200
+    assert response.json()["npc_dialogue"][0]["text"] == reply
+    assert model_names == ["vidalia-lora"]
 
 
 def test_gateway_retries_when_refiner_invents_an_unsupported_meal() -> None:
@@ -1325,7 +1516,7 @@ def test_gateway_retries_when_refiner_invents_an_unsupported_meal() -> None:
         calls += 1
         payload = json.loads(http_request.content)
         if payload["model"] == "vidalia-lora":
-            return completion("午餐已備好，我替你煮一碗湯。")
+            return completion("午餐已備好，我替你煮一碗湯。", compact=True)
         if calls == 2:
             return completion("我可以為你煮一碗野菜湯。")
         return completion("午餐我不知道附近有什麼餐點，你想吃點什麼？")
@@ -1339,6 +1530,7 @@ def test_gateway_retries_when_refiner_invents_an_unsupported_meal() -> None:
         "午餐我不知道附近有什麼餐點，你想吃點什麼？"
     )
     assert response.headers["x-npc-generation-source"] == "model_refined"
+    assert response.headers["x-npc-adapter-fallback-reason"] == "food_unsupported_claim"
     assert response.headers["x-npc-upstream-attempts"] == "3"
     assert calls == 3
 
@@ -1350,7 +1542,7 @@ def test_gateway_degrades_to_displayable_food_reply_when_refiner_exhausts() -> N
     def handler(http_request: httpx.Request) -> httpx.Response:
         payload = json.loads(http_request.content)
         if payload["model"] == "menmesvento-lora":
-            return completion("午餐已經準備好了。")
+            return completion("午餐已經準備好了。", compact=True)
         return completion("我替你煮一碗野菜湯。")
 
     app = create_app(settings(), transport=httpx.MockTransport(handler))
@@ -1479,7 +1671,7 @@ def test_gateway_treats_punctuation_only_change_as_repetition() -> None:
         calls += 1
         payload = json.loads(http_request.content)
         if payload["model"] == "vidalia-lora":
-            return completion("午餐我也不確定。")
+            return completion("午餐我也不確定。", compact=True)
         if calls == 2:
             return completion("我不知道這裡有什麼食物。你想吃什麼?")
         return completion("午餐我不清楚有什麼食物。你偏好吃什麼？")

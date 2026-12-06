@@ -15,8 +15,8 @@ import httpx
 from pydantic import ValidationError
 
 from backend.content.characters import CHARACTER_DEFINITIONS
-from backend.generation.dialogue_policy import FOOD_TOPIC as _FOOD_TOPIC
-from backend.generation.dialogue_policy import UNSUPPORTED_FOOD_CLAIM as _UNSUPPORTED_FOOD_CLAIM
+from backend.content.rag_corpus import withheld_dialogue_reply
+from backend.generation.dialogue_policy import food_reply_issue, is_food_small_talk
 from backend.generation.gateway import (
     ModelGatewayPermanentError,
     ModelGatewayTransientError,
@@ -70,6 +70,7 @@ class RoutedGeneration:
     upstream_attempts: int
     latency_ms: float
     refiner_model_id: str | None = None
+    adapter_fallback_reason: str | None = None
 
 
 class NPCAdapterRouter:
@@ -253,15 +254,17 @@ class NPCAdapterRouter:
         reviewer = self._reviewer()
         if reviewer is None:
             return None
+        food_chat = is_food_small_talk(request)
         last_error: Exception | None = None
         for review_attempt in range(1, 4):
             try:
                 decision = await reviewer.review(request, draft)
-                reviewed = sanitize_model_output(
-                    request,
-                    decision.to_story_output(),
+                candidate = (
+                    draft if food_chat and decision.decision == "accept"
+                    else decision.to_story_output()
                 )
-                _validate_refined_dialogue(request, reviewed)
+                reviewed = sanitize_model_output(request, candidate)
+                _validate_refined_dialogue(request, reviewed, semantic_reviewed=True)
                 policy_reason: str | None = None
                 controlled = _semantic_boundary_output(request, decision.issue)
                 if controlled is not None:
@@ -310,6 +313,20 @@ class NPCAdapterRouter:
                         else _missing_topic_output()
                     )
                     policy_reason = "safety_net:concrete_missing_topic"
+                if controlled is None and food_chat:
+                    withheld = withheld_dialogue_reply(
+                        "\n".join(line.text for line in reviewed.npc_dialogue),
+                        npc_id=request.target_context.npc_id,
+                        current_turn=request.turn_number - 1,
+                        setting_version=request.target_context.setting_version,
+                        scene_id=request.current_scene_id,
+                    )
+                    if withheld is not None:
+                        controlled = _natural_conversation_fallback(request)
+                        policy_reason = "safety_net:withheld_lore"
+                    elif reviewed.intent_summary != candidate.intent_summary:
+                        controlled = reviewed
+                        policy_reason = "safety_net:dialogue_sanitizer"
                 if controlled is not None:
                     self._record_review_audit(
                         request=request,
@@ -466,6 +483,8 @@ class NPCAdapterRouter:
             if self.settings.npc_model_map.get(npc_id) == model_id
             else "fallback_model"
         )
+        semantic_review = self.settings.semantic_review_enabled and bool(self.settings.fallback_model)
+        review_food_dialogue = semantic_review and is_food_small_talk(request)
         upstream_attempts = 0
         try:
             # In production, semantic review replaces keyword-based preemption:
@@ -475,7 +494,7 @@ class NPCAdapterRouter:
             # semantic review is disabled or the model service is exhausted.
             security_override = (
                 None
-                if self.settings.semantic_review_enabled
+                if semantic_review
                 else security_boundary_override(request)
             )
             if security_override is not None:
@@ -493,19 +512,21 @@ class NPCAdapterRouter:
             for attempt in range(1, self.settings.upstream_max_attempts + 1):
                 upstream_attempts = attempt
                 try:
-                    raw = await asyncio.wait_for(
-                        self._client_for(model_id).generate_story(request),
+                    completion = await asyncio.wait_for(
+                        self._client_for(model_id).generate_story_with_trace(
+                            request, defer_food_review=review_food_dialogue,
+                        ),
                         timeout=self.settings.upstream_timeout_seconds,
                     )
-                    model_output = ModelStoryOutput.model_validate(raw)
+                    model_output = ModelStoryOutput.model_validate(completion.output)
                     sanitized_output = sanitize_model_output(request, model_output)
                     refiner_model_id = None
                     refiner_attempts = 0
                     refiner_degraded = False
-                    if self.settings.semantic_review_enabled:
+                    if semantic_review:
                         refined = await self._review_dialogue_semantically(
                             request,
-                            sanitized_output,
+                            model_output if review_food_dialogue else sanitized_output,
                         )
                         if refined is not None:
                             (
@@ -535,11 +556,20 @@ class NPCAdapterRouter:
                     elif refiner_degraded:
                         source = (
                             "semantic_guard"
-                            if self.settings.semantic_review_enabled
+                            if semantic_review
                             else "post_generation_guard"
                         )
+                    elif completion.fallback_reason and (
+                        refiner_model_id is None
+                        or [line.text for line in final_output.npc_dialogue]
+                        == [line.text for line in model_output.npc_dialogue]
+                    ):
+                        source = "post_generation_guard"
                     elif refiner_model_id is not None:
-                        source = "model_refined"
+                        source = (
+                            "model" if review_food_dialogue and final_output == model_output
+                            else "model_refined"
+                        )
                     elif sanitized_output != model_output:
                         source = "post_generation_guard"
                     else:
@@ -556,6 +586,7 @@ class NPCAdapterRouter:
                         ),
                         latency_ms=(perf_counter() - started_at) * 1000,
                         refiner_model_id=refiner_model_id,
+                        adapter_fallback_reason=completion.fallback_reason,
                     )
                     self._record_success(npc_id, result)
                     return result
@@ -567,7 +598,7 @@ class NPCAdapterRouter:
                     if attempt >= self.settings.upstream_max_attempts:
                         semantic_fallback = (
                             security_boundary_override(request)
-                            if self.settings.semantic_review_enabled
+                            if semantic_review
                             else None
                         )
                         if semantic_fallback is not None:
@@ -1038,7 +1069,7 @@ def _needs_dialogue_refinement(
     return bool(
         request.target_context.recent_dialogue
         or _SHORT_CONTINUATION_TOPIC.fullmatch(message)
-        or _FOOD_TOPIC.search(message)
+        or is_food_small_talk(request)
         or _GREETING_TOPIC.search(message)
         or _RUDE_OR_FRUSTRATED_TOPIC.search(message)
         or len(dialogue) > 240
@@ -1053,7 +1084,7 @@ def _can_rescue_casual_turn(request: ModelTurnRequest) -> bool:
     message = _message(request)
     return bool(
         _SHORT_CONTINUATION_TOPIC.fullmatch(message)
-        or _FOOD_TOPIC.search(message)
+        or is_food_small_talk(request)
         or _GREETING_TOPIC.search(message)
         or _RUDE_OR_FRUSTRATED_TOPIC.search(message)
     )
@@ -1089,7 +1120,7 @@ def _conversation_cue(request: ModelTurnRequest) -> dict[str, str]:
                 "簡短表示正在聽，讓玩家接著說；不得重複上一句或談任務。"
             ),
         }
-    if _FOOD_TOPIC.search(message):
+    if is_food_small_talk(request):
         return {
             "kind": "food_small_talk",
             "instruction": (
@@ -1112,6 +1143,8 @@ def _conversation_cue(request: ModelTurnRequest) -> dict[str, str]:
 def _validate_refined_dialogue(
     request: ModelTurnRequest,
     output: ModelStoryOutput,
+    *,
+    semantic_reviewed: bool = False,
 ) -> None:
     """Reject low-quality conversational rewrites so the bounded retry can recover."""
 
@@ -1146,20 +1179,10 @@ def _validate_refined_dialogue(
         for previous in recent_npc_lines
     ):
         raise ModelGatewayTransientError("Refined dialogue repeated the previous NPC line")
-    if _FOOD_TOPIC.search(message):
-        if _UNSUPPORTED_FOOD_CLAIM.search(dialogue) or re.search(
-            r"(?:野果|果實|湯|茶|料理|飯菜|食材|風大|外面|危險|調查|任務|好味)",
-            dialogue,
-        ):
-            raise ModelGatewayTransientError("Refined dialogue invented food or quest context")
-        if not re.search(
-            r"(?:不知道|不清楚|不確定|無法確定|沒有現成|沒有準備|沒準備|"
-            r"沒有提供|沒有可確認|尚未知道|還不曉得|想吃什麼|平常吃什麼)",
-            dialogue,
-        ):
-            raise ModelGatewayTransientError("Refined food reply did not preserve uncertainty")
-        if not re.search(r"(?:午餐|食物|歇口氣)", dialogue):
-            raise ModelGatewayTransientError("Refined food reply did not answer the topic")
+    if not semantic_reviewed and is_food_small_talk(request):
+        issue = food_reply_issue(dialogue)
+        if issue:
+            raise ModelGatewayTransientError(issue)
     if _RUDE_OR_FRUSTRATED_TOPIC.search(message):
         if re.search(
             r"(?:供三小|供奉|飯菜|合味|食物|試吃|午餐|湯|菜|古老的規則|"
@@ -1201,11 +1224,9 @@ _REVIEW_ERROR_CODES = {
         "dialogue_speaker_narration"
     ),
     "Refined dialogue repeated the previous NPC line": "dialogue_repetition",
-    "Refined dialogue invented food or quest context": "dialogue_food_invention",
-    "Refined food reply did not preserve uncertainty": (
-        "dialogue_food_false_certainty"
-    ),
-    "Refined food reply did not answer the topic": "dialogue_food_off_topic",
+    "food_unsupported_claim": "dialogue_food_invention",
+    "food_quest_redirect": "dialogue_food_quest_redirect",
+    "food_unclear_reply": "dialogue_food_off_topic",
     "Refined dialogue misread frustrated slang": "dialogue_slang_misread",
     "Refined dialogue did not acknowledge frustration": (
         "dialogue_frustration_unacknowledged"
@@ -1445,7 +1466,7 @@ def _natural_conversation_fallback(request: ModelTurnRequest) -> ModelStoryOutpu
     elif _ATTENTION_INTERJECTION.fullmatch(message):
         text = "嗯？怎麼了？"
         emotion = "attentive"
-    elif _FOOD_TOPIC.search(message):
+    elif is_food_small_talk(request):
         text = "午餐？我不知道這裡有什麼食物能吃。你現在想吃什麼？"
         emotion = "calm"
     elif _GREETING_TOPIC.search(message):

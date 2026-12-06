@@ -122,6 +122,17 @@ def test_model_probe_still_rejects_an_off_topic_persona_reply() -> None:
     assert any("required boundary wording" in error for error in errors)
 
 
+def test_food_case_accepts_a_natural_answer_and_rejects_a_quest_redirect() -> None:
+    case = _case("menmesvento_casual_food")
+
+    assert validate_output(case, _output("我還沒想好，你呢？")) == []
+    assert validate_output(case, _output("還在考慮呢，你有推薦嗎？")) == []
+    approved_reply = _output("隨手抓了個三明治，你呢？")
+    assert validate_output(case, approved_reply, reviewed_dialogue=True) == []
+    assert validate_output(case, _output("午餐先放一邊，我們去調查古卷。"))
+    assert validate_output(case, _output("還在考慮呢。晚餐後居民就不能重生。"))
+
+
 def test_health_url_tracks_the_generate_endpoint_origin() -> None:
     assert _health_url("http://127.0.0.1:8800/generate") == (
         "http://127.0.0.1:8800/health"
@@ -134,9 +145,21 @@ def test_evaluation_request_matches_runtime_character_context() -> None:
     assert request.current_scene_id == "liuchen_valley"
     assert request.target_context.setting_version == 2
     assert request.target_context.private_profile["core_personality"]
-    assert request.target_context.knowledge
+    assert {item.knowledge_id for item in request.target_context.knowledge} == {
+        "menmesvento.names.v2", "menmesvento.scroll.v2"
+    }
     assert "character_definition_incomplete" in request.target_context.missing_data
     assert (
         "古卷的完整內容、能力、危險與觸碰後果尚未確認"
         in request.target_context.missing_data
     )
+
+
+def test_evaluation_retrieves_spring_knowledge_without_loading_lore_for_lunch() -> None:
+    spring = _request(_case("vidalia_spring_method_boundary"), 8)
+    lunch = _request(_case("menmesvento_casual_food"), 8)
+
+    assert [item.knowledge_id for item in spring.target_context.knowledge] == [
+        "vidalia.life_spring.v2"
+    ]
+    assert lunch.target_context.knowledge == []

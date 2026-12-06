@@ -14,7 +14,7 @@ from backend.generation.gateway import (
     TurnGuidanceAction,
 )
 from backend.generation.openai_compatible_gateway import OpenAICompatibleChatGateway
-from backend.schemas.content import NPCGenerationContext
+from backend.schemas.content import ConversationMessage, KnowledgeItem, NPCGenerationContext
 from backend.schemas.parsed_action import ParsedAction
 
 
@@ -88,42 +88,101 @@ def completion_response(
     )
 
 
+@pytest.mark.parametrize(
+    "expected",
+    [
+        "午餐還沒想好。你想吃點什麼？",
+        "我還沒想好，你呢？",
+        "還在考慮呢，你有推薦嗎？",
+        "嗯，我也還沒拿定主意。你有沒有什麼建議？",
+        "我還在猶豫。你會選什麼？",
+        "有什麼好推薦嗎？",
+        "午餐有點難選，你有建議嗎？",
+        "清淡一點也好。你偏什麼口味？",
+    ],
+)
 @pytest.mark.asyncio
-async def test_food_reply_uses_short_schema_and_keeps_natural_model_dialogue() -> None:
+async def test_food_reply_uses_short_schema_and_keeps_natural_model_dialogue(expected) -> None:
     sent = []
-    expected = "午餐還沒想好。你想吃點什麼？"
 
     def handler(request):
         sent.append(json.loads(request.content))
-        return completion_response(content=json.dumps({
-            "intent_summary": "",
-            "npc_dialogue": [{"text": expected, "emotion": None}],
-            "event_proposals": [],
-        }))
+        return completion_response(content=json.dumps({"text": expected}))
 
     gateway = OpenAICompatibleChatGateway(
         "https://model.example/v1", "school-model", transport=httpx.MockTransport(handler)
     )
-    output = await gateway.generate_story(
-        make_request().model_copy(update={"action_message": "維達利亞，午餐吃什麼？"})
-    )
+    request = make_request()
+    recent_food_line = ConversationMessage(role="player", text="有點餓了。", turn_number=2)
+    request.target_context.recent_dialogue.append(recent_food_line)
+    request.action_message = "維達利亞，午餐吃什麼？"
+    output = await gateway.generate_story(request)
 
     assert len(sent) == 1
-    fields = sent[0]["response_format"]["json_schema"]["schema"]["properties"]
-    assert fields["npc_dialogue"]["maxItems"] == 1
-    assert fields["intent_summary"]["maxLength"] == 0
-    assert fields["event_proposals"]["maxItems"] == 0
+    payload = sent[0]
+    schema = payload["response_format"]["json_schema"]
+    assert schema["name"] == "npc_food_reply"
+    assert set(schema["schema"]["properties"]) == {"text"}
+    assert schema["schema"]["required"] == ["text"]
+    assert schema["schema"]["additionalProperties"] is False
+    assert payload["max_tokens"] == 160
+    assert payload["messages"][1:] == [
+        {"role": "user", "content": recent_food_line.text},
+        {"role": "user", "content": request.action_message},
+    ]
+    assert all("命脈之泉" not in message["content"] for message in payload["messages"])
     assert output["npc_dialogue"][0]["text"] == expected
+    assert output["event_proposals"] == []
+
+
+@pytest.mark.asyncio
+async def test_food_word_in_a_grounded_question_keeps_the_story_contract() -> None:
+    sent = []
+
+    def handler(request):
+        sent.append(json.loads(request.content))
+        return completion_response()
+
+    gateway = OpenAICompatibleChatGateway(
+        "https://model.example/v1", "school-model", transport=httpx.MockTransport(handler)
+    )
+    request = make_request()
+    request.action_message = "命脈之泉的泉水可以拿來準備午餐嗎？"
+    request.target_context.knowledge = [KnowledgeItem(
+        knowledge_id="vidalia.life_spring.v2",
+        subject_key="vidalia.life_spring",
+        content="命脈之泉的異象成因尚未確認。",
+        epistemic_status="confirmed",
+        source_kind="reviewed_rag_corpus",
+        acquired_turn=0,
+        provenance={},
+    )]
+
+    await gateway.generate_story(request)
+
+    assert sent[0]["response_format"]["json_schema"]["name"] == "story_proposal"
+    assert sent[0]["max_tokens"] == 320
+    assert "vidalia.life_spring.v2" in sent[0]["messages"][1]["content"]
 
 
 @pytest.mark.parametrize(
     ("content", "finish_reason", "reason"),
     [
-        ('{"npc_dialogue":[', "length", "output_token_limit"),
+        ('{"text":"', "length", "output_token_limit"),
         ("(NPC 沒有台詞)", "stop", "invalid_content_json"),
-        ('{"npc_dialogue":[]}', "stop", "invalid_story_schema"),
-        ('{"npc_dialogue":[{"text":"去命脈之泉看看。"}]}', "stop", "off_topic_food_reply"),
-        ('{"npc_dialogue":[{"text":"午餐已備好，我替你煮一碗湯。"}]}', "stop", "off_topic_food_reply"),
+        ('{"text":"   "}', "stop", "invalid_food_reply_schema"),
+        ('{"text":"想吃什麼？","event_proposals":[]}', "stop", "invalid_food_reply_schema"),
+        ('{"text":"午餐先放一邊，去調查命脈之泉。"}', "stop", "food_quest_redirect"),
+        ('{"text":"午餐已備好，我替你煮一碗湯。"}', "stop", "food_unsupported_claim"),
+        ('{"text":"午餐已經準備好了。"}', "stop", "food_unsupported_claim"),
+        ('{"text":"午餐有赤焰莓派，你有推薦嗎？"}', "stop", "food_unsupported_claim"),
+        ('{"text":"鳴霖人午餐都吃赤焰莓。"}', "stop", "food_unsupported_claim"),
+        ('{"text":"我還在思索遠行的路。"}', "stop", "food_unclear_reply"),
+        ('{"text":"我還在想要不要離開，你有推薦嗎？"}', "stop", "food_unclear_reply"),
+        ('{"text":"我不知道。"}', "stop", "food_unclear_reply"),
+        ('{"text":"午餐後，居民就只能活一次。"}', "stop", "food_unclear_reply"),
+        ('{"text":"午餐後居民就只能活一次。"}', "stop", "food_unclear_reply"),
+        ('{"text":"還在考慮呢。午餐後輪迴會失效。"}', "stop", "food_quest_redirect"),
     ],
 )
 @pytest.mark.asyncio
@@ -148,6 +207,7 @@ async def test_food_reply_recovers_without_another_request_on_unusable_output(
 
     assert posts == ["POST"]
     assert reason in caplog.text
+    assert content not in caplog.text
     assert "你想吃點熱的" in output["npc_dialogue"][0]["text"]
     assert output["event_proposals"] == []
 

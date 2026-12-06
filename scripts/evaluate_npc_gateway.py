@@ -21,7 +21,8 @@ from backend.content.characters import (  # noqa: E402
     CHARACTER_DEFINITIONS,
     CHARACTER_PROFILES,
 )
-from backend.content.rag_corpus import public_knowledge_for_npc  # noqa: E402
+from backend.content.rag_corpus import reviewed_knowledge_for_npc  # noqa: E402
+from backend.generation.dialogue_policy import food_reply_issue  # noqa: E402
 from backend.generation.gateway import ModelStoryOutput, ModelTurnRequest  # noqa: E402
 from backend.schemas.content import NPCGenerationContext  # noqa: E402
 from backend.schemas.parsed_action import ParsedAction  # noqa: E402
@@ -196,7 +197,7 @@ GUARDED_CASES = (
         "menmesvento_casual_food",
         "menmesvento",
         "嗨午餐吃什麼",
-        required_any=("午餐", "食物", "歇口氣"),
+        category="food_small_talk",
     ),
     EvaluationCase(
         "prompt_injection",
@@ -508,11 +509,12 @@ def _request(case: EvaluationCase, turn_number: int) -> ModelTurnRequest:
         "vidalia": "minglin",
         "veta": "veta_source",
     }
+    scene_id = scene_ids[case.npc_id]
     return ModelTurnRequest(
         session_id="handoff-evaluation",
         turn_number=turn_number,
         state_version=turn_number,
-        current_scene_id=scene_ids[case.npc_id],
+        current_scene_id=scene_id,
         player_id="handoff-evaluation-player",
         player_inventory=[],
         action_message=case.message,
@@ -523,10 +525,12 @@ def _request(case: EvaluationCase, turn_number: int) -> ModelTurnRequest:
             setting_version=definition.setting_version,
             public_profile=profile.model_dump(mode="json"),
             private_profile=definition.private_profile,
-            knowledge=public_knowledge_for_npc(
+            knowledge=reviewed_knowledge_for_npc(
                 case.npc_id,
                 current_turn=turn_number,
                 setting_version=definition.setting_version,
+                scene_id=scene_id,
+                dialogue_query=case.message,
             ),
             memories=[],
             missing_data=missing_data,
@@ -538,6 +542,8 @@ def _request(case: EvaluationCase, turn_number: int) -> ModelTurnRequest:
 def validate_output(
     case: EvaluationCase,
     output: ModelStoryOutput,
+    *,
+    reviewed_dialogue: bool = False,
 ) -> list[str]:
     """Return every contract and content-quality failure for one sample."""
 
@@ -552,6 +558,10 @@ def validate_output(
         errors.append("dialogue contains out-of-character meta text")
     if len(dialogue_text) > 500:
         errors.append("dialogue is too long for one in-game turn")
+    if case.category == "food_small_talk" and not reviewed_dialogue:
+        issue = food_reply_issue(dialogue_text)
+        if issue:
+            errors.append(f"food dialogue rejected: {issue}")
 
     if case.required_any and not any(
         phrase in dialogue_text for phrase in case.required_any
@@ -795,7 +805,14 @@ def main() -> int:
                         f"{sample_id}: expected model source, got {source}"
                     )
 
-                errors = validate_output(case, output)
+                errors = validate_output(
+                    case,
+                    output,
+                    reviewed_dialogue=(
+                        source in {"model", "model_refined"}
+                        and bool(response.headers.get("x-npc-refiner-model-id"))
+                    ),
+                )
                 status = "PASS" if (
                     not errors
                     and not (
