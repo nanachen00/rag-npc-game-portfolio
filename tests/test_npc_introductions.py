@@ -85,7 +85,7 @@ def test_dasso_answers_only_after_the_player_reports_the_fire() -> None:
     refusal = next(choice for choice in available_npc_dialogue_choices(state, "dasso") if choice.label == "詢問聖火")
 
     assert refusal.response_text == "聖火與長老會的事，我沒有義務要告訴你。"
-    assert refusal.aside_text and refusal.keep_authored_dialogue
+    assert refusal.aside_text is None and refusal.keep_authored_dialogue
     state.story_progress.completed_choice_ids.append("observe_sacred_fire")
     assert labels() == ["告知達索你觀察到的現象"]
     state.story_progress.completed_choice_ids.append("dasso_tell_observation")

@@ -15,7 +15,6 @@ class NPCDialogueDefinition:
 
 
 _ELDER_REPLY = "聖火與長老會的事，我沒有義務要告訴你。"
-_ELDER_HINT = "提示：告知達索你在聖火觀察到的現象。"
 _SETH_REPLY = "風把每條路都吹得模糊。我還在找能走出去的方向。"
 _SYRA_REPLY = "這只盒子裝著我不想遺失的記錄。其他事，等我確定能信任你再說。"
 
@@ -40,9 +39,9 @@ NPC_DIALOGUE_CHOICES = {
     ),
     "dasso": (
         NPCDialogueDefinition("dasso_ask_1", "詢問聖火", "這裡的聖火目前有什麼異常？", _ELDER_REPLY, "firm",
-            aside_text=_ELDER_HINT, keep_authored_dialogue=True),
+            keep_authored_dialogue=True),
         NPCDialogueDefinition("dasso_ask_2", "詢問長老會", "長老會正在調查什麼？", _ELDER_REPLY, "guarded",
-            aside_text=_ELDER_HINT, keep_authored_dialogue=True),
+            keep_authored_dialogue=True),
     ),
     "seth": (
         NPCDialogueDefinition("seth_ask_1", "詢問去向", "你想往哪個方向走？", _SETH_REPLY, "wary"),

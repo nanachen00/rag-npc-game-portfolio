@@ -948,7 +948,7 @@ export default function Home() {
                   {busy && ready && <p className="thinking">{activeLandmark ? scene.scene_id === "veta_source" ? "維塔正在思索……" : "正在整理調查結果……" : `${profile.name}正在思索……`}</p>}
                   <div ref={endRef} />
                 </div>
-                <p className="dialogue-next">{storyNode === "minglin_path_open" ? "讀完後按右上角 ✕，從安德烈右側繞過，沿道路前往議會庭。" : storyNode === "minglin_arrival" && activeNpcId === "andre" ? "回答安德烈的盤問。不知道怎麼回答？可以在右上角「詢問連線」向艾倫求助。" : navigation?.objective}</p>
+                <p className="dialogue-next">{storyNode === "minglin_path_open" ? "讀完後按右上角 ✕，從安德烈右側繞過，沿道路前往議會庭。" : storyNode === "minglin_arrival" && activeNpcId === "andre" ? "回答安德烈的盤問。不知道怎麼回答？可以在右上角「詢問連線」向艾倫求助。" : activeNpcId === "dasso" && npcChoices.some(choice => choice.choice_id === "dasso_ask_1" || choice.choice_id === "dasso_tell_observation") ? "提示：告知達索你在聖火觀察到的現象。" : navigation?.objective}</p>
                 {visibleChoices.length > 0 && (
                   <div className="dialogue-choices" aria-label="可選行動">
                     {visibleChoices.map((choice) => (
