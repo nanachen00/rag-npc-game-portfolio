@@ -6,16 +6,19 @@ import MinglinGame, { approachTarget, isNpcId, interactWithTarget, movePlayer, t
 import WorldMap from "../components/WorldMap";
 import InvestigationJournal from "../components/InvestigationJournal";
 import StoryIntro from "../components/StoryIntro";
+import OpeningDialogue from "../components/OpeningDialogue";
 import AlanHud from "../components/AlanHud";
 import { playAlanCue } from "../lib/alan-audio";
+import { type CharacterVoiceId } from "../lib/character-voice";
 import {
-  resolveCharacterVoiceId,
-  type CharacterVoiceId,
-} from "../lib/character-voice";
+  backupLegacyConversation, conversationMessages, isChatMessage, lastReplyVoiceLines,
+  migrateDialogueOwnership, npcVoiceLines, playerMessage, sceneMessages, turnMessages,
+  type ChatMessage,
+} from "../lib/dialogue-history";
 import { getSceneMusic } from "../lib/scene-music";
 import { useSceneMusic } from "../lib/use-scene-music";
 import { useSpringAudio } from "../lib/use-spring-audio";
-import { useCharacterSpeech, type VoiceLine } from "../lib/use-character-speech";
+import { useCharacterSpeech } from "../lib/use-character-speech";
 import { resolveNpcReaction, type NpcReactionCue } from "../lib/npc-reactions";
 import {
   ApiRequestError,
@@ -25,6 +28,7 @@ import {
   type Capabilities,
   type GameStateSummary,
   type GameTurnResponse,
+  type SceneStory,
   type AlanHud as AlanHudState,
   type PlayerChoice,
   type PlayerItem,
@@ -40,17 +44,6 @@ type CharacterProfile = {
   portrait_url: string;
   description: string;
   greeting: string;
-};
-
-type ChatMessage = {
-  id: string;
-  speaker: string;
-  text: string;
-  kind: "npc" | "player";
-  npcId?: NpcId;
-  targetId?: InteractionTarget;
-  sceneId?: string;
-  emotion?: string | null;
 };
 
 type PendingAction = {
@@ -79,7 +72,7 @@ type BrowserSpeechRecognition = {
 type SpeechRecognitionConstructor = new () => BrowserSpeechRecognition;
 
 const conversationKey = (id: string) => `vidalia-conversation:${id}`;
-const CONVERSATION_FORMAT_VERSION = 3;
+const CONVERSATION_FORMAT_VERSION = 4;
 const legacyInvalidNpcDialogue = [
   "一般日常對話交流，數值與狀態無顯著偏向",
   "這卷古籍記錄了生死輪迴的奧秘",
@@ -196,6 +189,12 @@ const previewScene: PlayerScene = {
 
 export default function Home() {
   const [introOpen, setIntroOpen] = useState(true);
+  const [introReplay, setIntroReplay] = useState(false);
+  const [prologueQueue, setPrologueQueue] = useState<SceneStory[]>([]);
+  // 新遊戲：第一幕場景卡關掉後，接著播放艾倫的開場對話
+  const [openingPending, setOpeningPending] = useState(false);
+  const [openingDialogue, setOpeningDialogue] = useState(false);
+  const [openingReplay, setOpeningReplay] = useState(false);
   const [profiles, setProfiles] = useState<Record<NpcId, CharacterProfile>>({
     vidalia: previewProfile, andre: previewAndreProfile, menmesvento: previewMenmesventoProfile,
     dasso: previewDassoProfile, seth: previewSethProfile, syra: previewSyraProfile,
@@ -207,6 +206,7 @@ export default function Home() {
   const [springProximity, setSpringProximity] = useState(0);
   const [activeLandmark, setActiveLandmark] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [sceneNotice, setSceneNotice] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [inputType, setInputType] = useState<"text" | "speech_transcript">("text");
   const [voiceSupported, setVoiceSupported] = useState(false);
@@ -214,9 +214,6 @@ export default function Home() {
   const [listening, setListening] = useState(false);
   const speech = useCharacterSpeech();
   const { speaking, stop: stopCharacterVoice } = speech;
-  const [lastNpcSpeech, setLastNpcSpeech] = useState("");
-  const [lastNpcVoiceId, setLastNpcVoiceId] = useState<CharacterVoiceId>("andre");
-  const [lastReplyVoices, setLastReplyVoices] = useState<VoiceLine[]>([]);
   const [busy, setBusy] = useState(false);
   const [initializing, setInitializing] = useState(true);
   const [ready, setReady] = useState(false);
@@ -242,6 +239,8 @@ export default function Home() {
   const [mapZoom, setMapZoom] = useState(MIN_MAP_ZOOM);
   const [npcReaction, setNpcReaction] = useState<{npcId: NpcId; cue: NpcReactionCue; sequence: number} | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  const helpButtonRef = useRef<HTMLButtonElement>(null);
+  const canPersistConversationRef = useRef(true);
   const pendingActionRef = useRef<PendingAction | null>(null);
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
   const pendingApproach = useRef<string | null>(null);
@@ -253,13 +252,44 @@ export default function Home() {
     proximity: springProximity,
     focused: springInvestigation,
     speaking,
-    paused: introOpen || helpOpen || worldMapOpen || journalOpen || restartConfirm || initializing,
+    paused: introOpen || prologueQueue.length > 0 || openingDialogue || helpOpen || worldMapOpen || journalOpen || restartConfirm || initializing,
   });
   const music = useSceneMusic(sceneMusic.src, speaking ? 0.07 : springAudio.listening ? 0.12 : springInvestigation ? 0.18 : dialogueOpen ? 0.11 : 0.2);
 
   const closeIntro = useCallback(() => {
     setIntroOpen(false);
+    // 新遊戲沒有「抵達」的回合：關掉旅途前導時，顯示第一幕的場景卡
+    if (!introReplay && gameState?.turn_count === 0) {
+      if (gameState.act_story) {
+        const openingCard = gameState.act_story;
+        setPrologueQueue([openingCard]);
+      }
+      setOpeningPending(true);
+    }
+  }, [gameState, introReplay]);
+
+  function replayOpening() {
+    stopCharacterVoice();
+    setHelpOpen(false);
+    setDialogueOpen(false);
+    setWorldMapOpen(false);
+    setJournalOpen(false);
+    setOpeningReplay(true);
+    setOpeningDialogue(true);
+  }
+
+  const closeOpening = useCallback(() => {
+    setOpeningDialogue(false);
+    setOpeningReplay(false);
+    helpButtonRef.current?.focus();
   }, []);
+
+  useEffect(() => {
+    if (openingPending && !introOpen && prologueQueue.length === 0) {
+      setOpeningPending(false);
+      setOpeningDialogue(true);
+    }
+  }, [openingPending, introOpen, prologueQueue.length]);
 
   useEffect(() => {
     if (acquiredItems.length === 0) return;
@@ -284,14 +314,20 @@ export default function Home() {
   const displayNpcId = dialogueOpen ? activeNpcId : nearTarget && nearTarget !== "landmark" ? nearTarget : activeNpcId;
   const portraitReaction = npcReaction?.npcId === displayNpcId ? npcReaction.cue : "idle";
   const profile = profiles[displayNpcId];
-  const visibleMessages = messages.filter(message => message.speaker !== "系統" && (activeLandmark
-    ? message.targetId === "landmark" && message.sceneId === scene.scene_id
-    : message.targetId !== "landmark" && (message.npcId ?? "vidalia") === displayNpcId));
+  const visibleMessages = activeLandmark
+    ? sceneMessages(messages, scene.scene_id)
+    : conversationMessages(messages, scene.scene_id, displayNpcId);
+  const recordedReply = lastReplyVoiceLines(visibleMessages);
+  const replayLines = recordedReply.length || activeLandmark || visibleMessages.length
+    ? recordedReply : [{ npcId: displayNpcId, text: profile.greeting }];
+  const visibleSceneNotice = sceneMessages(sceneNotice, scene.scene_id);
   const sceneChoices = storyNode === "veta_route_ready"
     ? playerChoices.filter(choice => !choice.target_npc_id || choice.target_npc_id === activeNpcId || choice.action_mode === "movement")
     : gameState?.world_scene.npc_id === activeNpcId
     ? playerChoices : playerChoices.filter(choice => choice.action_mode === "movement" || choice.target_npc_id === activeNpcId);
   const npcChoices = npcChoiceSet?.npcId === activeNpcId ? npcChoiceSet.choices : [];
+  // 調查完聖火、還沒告知達索時，在聖火的調查框提供捷徑：直接打開達索的對話框
+  const dassoReportShortcut = activeLandmark && activeNpcId === "dasso" && npcChoices.some(choice => choice.choice_id === "dasso_tell_observation");
   const candidateChoices = activeLandmark ? playerChoices
     : activeNpcId === "vidalia" && scene.scene_id === "minglin" ? sceneChoices
       : [...sceneChoices, ...npcChoices];
@@ -320,25 +356,14 @@ export default function Home() {
   useEffect(() => {
     if (scene.scene_id === "fissure" || minglinOpeningAndre) {
       setActiveNpcId("andre");
-      setLastNpcSpeech(previewAndreProfile.greeting);
-      setLastNpcVoiceId("andre");
     } else if (scene.scene_id === "liuchen_valley") {
       setActiveNpcId("menmesvento");
-      setLastNpcSpeech(previewMenmesventoProfile.greeting);
-      setLastNpcVoiceId("menmesvento");
     } else if (scene.scene_id === "lieyi_plains") {
       setActiveNpcId("dasso");
-      setLastNpcSpeech(previewDassoProfile.greeting);
-      setLastNpcVoiceId("dasso");
     } else if (scene.scene_id === "border_ruins") {
       setActiveNpcId("seth");
-      setLastNpcSpeech(previewSethProfile.greeting);
-      setLastNpcVoiceId("seth");
-    } else if (scene.scene_id === "veta_source" || scene.scene_id === "veta_preview") {
-      setLastNpcVoiceId("veta");
     } else if (scene.scene_id === "minglin" || scene.scene_id === "minglin_life_spring") {
       setActiveNpcId("vidalia");
-      setLastNpcVoiceId("vidalia");
     }
     setNearTarget(null);
     setActiveLandmark(false);
@@ -351,7 +376,8 @@ export default function Home() {
   useEffect(() => {
     if (!ready || !sessionId) return;
     let current = true;
-    if (!dialogueOpen || activeLandmark || activeNpcId === "vidalia" && scene.scene_id === "minglin") return;
+    // 調查地標時也取得場景人物的選項，用來判斷是否顯示「去找他」的捷徑
+    if (!dialogueOpen || activeNpcId === "vidalia" && scene.scene_id === "minglin") return;
     setNpcChoiceSet(null);
     void requestJson<PlayerChoice[]>(`/api/game/${sessionId}/choices?npc_id=${activeNpcId}`)
       .then(choices => { if (current) setNpcChoiceSet({npcId: activeNpcId, choices}); })
@@ -376,7 +402,7 @@ export default function Home() {
 
   useEffect(() => {
     if (dialogueOpen) endRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, dialogueOpen]);
+  }, [messages, dialogueOpen, displayNpcId, activeLandmark, scene.scene_id]);
 
   const speakAlanMessage = useCallback((hud: AlanHudState | null | undefined) => {
     if (!hud?.visible || !ttsSupported) return;
@@ -395,6 +421,7 @@ export default function Home() {
 
   useEffect(() => {
     function handleEscape(event: KeyboardEvent) {
+      if (openingDialogue || prologueQueue.length > 0) return;
       if (event.key === "Escape") {
         stopCharacterVoice();
         setHelpOpen(false);
@@ -418,10 +445,11 @@ export default function Home() {
     }
     window.addEventListener("keydown", handleEscape);
     return () => window.removeEventListener("keydown", handleEscape);
-  }, [introOpen, stopCharacterVoice]);
+  }, [introOpen, openingDialogue, prologueQueue.length, stopCharacterVoice]);
 
   async function initialize(id: string) {
-    setLastReplyVoices([]);
+    setSceneNotice([]);
+    canPersistConversationRef.current = true;
     setSessionId(id);
     setBusy(true);
     setInitializing(true);
@@ -447,39 +475,33 @@ export default function Home() {
       setPlayerChoices(await requestJson<PlayerChoice[]>(`/api/game/${id}/choices`));
       setGameState(state);
       if (state.turn_count > 0) setIntroOpen(false);
-      const openingProfile = state.current_scene_id === "fissure" ||
-        (state.current_scene_id === "minglin" && ["minglin_arrival", "minglin_path_open"].includes(state.story_progress.node_id))
-        ? andre : character;
-      const fallback: ChatMessage[] = [{ id: window.crypto.randomUUID(), speaker: openingProfile.name, text: openingProfile.greeting, kind: "npc", npcId: openingProfile.npc_id as NpcId }];
-      let restored = fallback;
+      // Greetings are rendered from the open character's profile, not stored as another NPC's history.
+      let restored: ChatMessage[] = [];
       try {
-        const cached = JSON.parse(window.localStorage.getItem(conversationKey(id)) ?? "null");
+        const raw = window.localStorage.getItem(conversationKey(id));
+        const cached = JSON.parse(raw ?? "null");
+        if (raw && cached && cached.format_version !== CONVERSATION_FORMAT_VERSION) {
+          try {
+            backupLegacyConversation(window.localStorage, conversationKey(id), raw);
+          } catch {
+            // If backup storage is full, keep the old cache intact and migrate only in memory.
+            canPersistConversationRef.current = false;
+          }
+        }
         if (cached?.turn_number === state.turn_count && cached?.updated_at === state.updated_at &&
-          Array.isArray(cached.messages) && cached.messages.length > 0 &&
-          cached.messages.every((message: ChatMessage) => typeof message.id === "string" &&
-            typeof message.speaker === "string" && typeof message.text === "string" &&
-            (message.kind === "npc" || message.kind === "player"))) {
-          restored = cached.format_version === CONVERSATION_FORMAT_VERSION ? cached.messages : migrateRecordedDialogue(cached.messages);
-          if (cached.format_version !== CONVERSATION_FORMAT_VERSION) {
+          Array.isArray(cached.messages) && cached.messages.every(isChatMessage)) {
+          const legacyMessages = (cached.format_version ?? 0) < 3 ? migrateRecordedDialogue(cached.messages) : cached.messages;
+          restored = cached.format_version === CONVERSATION_FORMAT_VERSION ? cached.messages : migrateDialogueOwnership(legacyMessages);
+          if (canPersistConversationRef.current && cached.format_version !== CONVERSATION_FORMAT_VERSION) {
             window.localStorage.setItem(conversationKey(id), JSON.stringify({ ...cached, format_version: CONVERSATION_FORMAT_VERSION, messages: restored }));
           }
         }
       } catch { /* A missing or old browser record starts with the greeting. */ }
       setMessages(restored);
-      const lastRestoredNpc = restored.filter((message) => message.kind === "npc").at(-1);
-      const openingVoiceId = resolveCharacterVoiceId(openingProfile.npc_id, openingProfile.name);
-      setLastNpcSpeech(lastRestoredNpc?.text ?? openingProfile.greeting);
-      setLastNpcVoiceId(resolveCharacterVoiceId(
-        lastRestoredNpc?.npcId,
-        lastRestoredNpc?.speaker,
-        openingVoiceId,
-      ));
       setReady(true);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "無法連線到後端。");
-      setMessages([{ id: window.crypto.randomUUID(), speaker: previewAndreProfile.name, text: previewAndreProfile.greeting, kind: "npc", npcId: "andre" }]);
-      setLastNpcSpeech(previewAndreProfile.greeting);
-      setLastNpcVoiceId("andre");
+      setMessages([]);
     } finally {
       setBusy(false);
       setInitializing(false);
@@ -493,12 +515,17 @@ export default function Home() {
       return;
     }
     stopCharacterVoice();
-    setLastReplyVoices([]);
     setActiveLandmark(landmark);
     if (!landmark) {
       setActiveNpcId(targetId);
-      setLastNpcSpeech(messages.filter(message => message.kind === "npc" && (message.npcId ?? "vidalia") === targetId).at(-1)?.text ?? profiles[targetId].greeting);
-      setLastNpcVoiceId(targetId);
+      // Keep the first greeting in this conversation after the player sends a reply.
+      const greeting: ChatMessage = {
+        id: window.crypto.randomUUID(), speaker: profiles[targetId].name,
+        text: profiles[targetId].greeting, kind: "npc", npcId: targetId,
+        targetId, sceneId: scene.scene_id,
+      };
+      setMessages(current => conversationMessages(current, scene.scene_id, targetId).length
+        ? current : [...current, greeting]);
     }
     if (pendingApproach.current) {
       setTrackedChoice(pendingApproach.current);
@@ -509,7 +536,7 @@ export default function Home() {
     setWorldMapOpen(false);
     setJournalOpen(false);
     setDialogueOpen(true);
-  }, [messages, profiles, scene.scene_id, minglinOpeningAndre, stopCharacterVoice]);
+  }, [profiles, scene.scene_id, minglinOpeningAndre, stopCharacterVoice]);
 
   function requestChoice(choice: PlayerChoice) {
     setWorldMapOpen(false);
@@ -575,7 +602,7 @@ export default function Home() {
       stopCharacterVoice();
       return;
     }
-    speech.speak(lastReplyVoices.length ? lastReplyVoices : [{ npcId: lastNpcVoiceId, text: lastNpcSpeech }]);
+    speech.speak(replayLines);
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -624,9 +651,7 @@ export default function Home() {
     setInputType("text");
     setBusy(true);
     setError("");
-    const messageNpcId: NpcId = isNpcId(targetNpcId) ? targetNpcId : activeNpcId;
-    const messageTarget: InteractionTarget = activeLandmark ? "landmark" : isNpcId(targetNpcId) ? targetNpcId : primaryTarget;
-    const playerLine: ChatMessage = { id: window.crypto.randomUUID(), speaker:"你", text, kind:"player", npcId:messageNpcId, targetId:messageTarget, sceneId:scene.scene_id };
+    const playerLine = playerMessage(window.crypto.randomUUID(), text, scene.scene_id, targetNpcId, actionMode);
     setMessages(current => [...current, playerLine]);
     const pending = pendingActionRef.current;
     const canRetryPending = pending?.text === text && pending.inputType === actionInputType && pending.targetNpcId === targetNpcId && pending.actionMode === actionMode && pending.destinationSceneId === destinationSceneId && pending.storyChoiceId === storyChoiceId && pending.itemUseId === itemUseId && pending.expectedStateVersion === stateVersion;
@@ -656,6 +681,10 @@ export default function Home() {
       if (newItems.length > 0) setAcquiredItems(newItems);
       setGameState(turn.state);
       setTrackedChoice(null);
+      if (turn.prologues?.length) {
+        const cards = turn.prologues;
+        setPrologueQueue(queue => [...queue, ...cards]);
+      }
       const count = turn.state.story_progress.findings?.length ?? 0;
       setNotice(
         turn.state.game_status === "completed"
@@ -687,24 +716,19 @@ export default function Home() {
       } else {
         setNpcReaction(null);
       }
-      const nextMessages: ChatMessage[] = [...messages, playerLine, ...playerVisibleDialogue.map((line) => ({
-        id: window.crypto.randomUUID(), speaker: line.speaker_name, text: line.text, kind: "npc" as const,
-        npcId: isNpcId(line.speaker_id) ? line.speaker_id : messageNpcId,
-        targetId:messageTarget, sceneId:scene.scene_id, emotion: line.emotion,
-      }))];
+      const committedMessages = turnMessages(turn, playerLine, () => window.crypto.randomUUID());
+      const nextMessages = [...messages, ...committedMessages];
       setMessages(nextMessages);
-      const spokenLines: VoiceLine[] = playerVisibleDialogue.filter(line => line.speaker_type === "npc" && line.text.trim()).map(line => ({
-        npcId: resolveCharacterVoiceId(line.speaker_id, line.speaker_name, messageNpcId), text: line.text,
-      }));
+      setSceneNotice(sceneMessages(committedMessages, turn.state.current_scene_id).filter(message => message.kind !== "player"));
+      const spokenLines = npcVoiceLines(committedMessages);
       if (spokenLines.length > 0) {
-        setLastReplyVoices(spokenLines);
-        setLastNpcSpeech(spokenLines.map(line => line.text).join("\n"));
-        setLastNpcVoiceId(spokenLines.at(-1)!.npcId);
         // Only newly committed replies speak; restoring history never does.
         speech.speak(spokenLines, voiceRevision);
       }
       try {
-        window.localStorage.setItem(conversationKey(sessionId), JSON.stringify({ format_version: CONVERSATION_FORMAT_VERSION, turn_number: turn.turn_number, updated_at: turn.state.updated_at, messages: nextMessages }));
+        if (canPersistConversationRef.current) {
+          window.localStorage.setItem(conversationKey(sessionId), JSON.stringify({ format_version: CONVERSATION_FORMAT_VERSION, turn_number: turn.turn_number, updated_at: turn.state.updated_at, messages: nextMessages }));
+        }
       } catch { /* The current conversation still works when browser storage is unavailable. */ }
     } catch (cause) {
       if (cause instanceof ApiRequestError && cause.code === "STATE_VERSION_CONFLICT") {
@@ -775,6 +799,11 @@ export default function Home() {
     setInput("");
     setInputType("text");
     setIntroOpen(true);
+    setIntroReplay(false);
+    setPrologueQueue([]);
+    setOpeningPending(false);
+    setOpeningDialogue(false);
+    setOpeningReplay(false);
     setNpcReaction(null);
     pendingActionRef.current = null;
     void initialize(id);
@@ -806,7 +835,7 @@ export default function Home() {
         onError={music.onError}
       />
       <section className="map-stage" aria-label={`斜俯視的${scene.region_name}遊戲地圖`}>
-        {sessionId && <MinglinGame key={`${sessionId}:${scene.scene_id}:${sceneImageUrl}:${scene.tilemap_url}`} backgroundUrl={sceneImageUrl} sceneId={scene.scene_id} tilemapUrl={scene.tilemap_url} sceneName={scene.display_name} npcNames={Object.fromEntries(Object.entries(profiles).map(([id, profile]) => [id, profile.name])) as Record<NpcId, string>} reaction={npcReaction} visibleNpcIds={visibleNpcIds} interactiveNpcIds={interactiveNpcIds} forwardTriggerEnabled={storyNode === "minglin_path_open" && Boolean(forwardChoice)} paused={introOpen || dialogueOpen || helpOpen || worldMapOpen || journalOpen || restartConfirm || busy || initializing || !ready} onNearChange={setNearTarget} onInteract={openDialogue} onReachForward={handleForwardReached} onZoomChange={setMapZoom} onSpringProximityChange={setSpringProximity} />}
+        {sessionId && <MinglinGame key={`${sessionId}:${scene.scene_id}:${sceneImageUrl}:${scene.tilemap_url}`} backgroundUrl={sceneImageUrl} sceneId={scene.scene_id} tilemapUrl={scene.tilemap_url} sceneName={scene.display_name} npcNames={Object.fromEntries(Object.entries(profiles).map(([id, profile]) => [id, profile.name])) as Record<NpcId, string>} reaction={npcReaction} visibleNpcIds={visibleNpcIds} interactiveNpcIds={interactiveNpcIds} forwardTriggerEnabled={storyNode === "minglin_path_open" && Boolean(forwardChoice)} paused={introOpen || prologueQueue.length > 0 || openingDialogue || dialogueOpen || helpOpen || worldMapOpen || journalOpen || restartConfirm || busy || initializing || !ready} onNearChange={setNearTarget} onInteract={openDialogue} onReachForward={handleForwardReached} onZoomChange={setMapZoom} onSpringProximityChange={setSpringProximity} />}
         <div className="scene-vignette" aria-hidden="true" />
         <AlanHud hud={alanHud} sessionId={sessionId} stateVersion={stateVersion} compactAroundCouncil={scene.scene_id === "minglin"} voiceEnabled={speech.canPlay} onAskStart={speech.prepare} onReplay={() => { if (alanHud) speakCharacterWithTts("alan", alanHud.message); }} onSpeakReply={text => speakCharacterWithTts("alan", text)} />
 
@@ -862,7 +891,7 @@ export default function Home() {
         <aside className="quest-banner" aria-label="目前任務">
           <span className="quest-emblem" aria-hidden="true">◇</span>
           <span><small>第 {turnNumber} 回合 · {generationMode === "external_model" ? "AI 互動" : "規則式劇情"}</small><strong>{questLabel}</strong></span>
-          <button type="button" className="help-button" onClick={() => setHelpOpen(true)} aria-label="查看操作說明" title="操作說明">?</button>
+          <button ref={helpButtonRef} type="button" className="help-button" onClick={() => setHelpOpen(true)} aria-label="查看操作說明" title="操作說明">?</button>
           <button type="button" className="restart-button" onClick={() => setRestartConfirm(true)} disabled={busy} aria-label="重新開始遊戲" title="重新開始">↺</button>
         </aside>
 
@@ -885,6 +914,15 @@ export default function Home() {
 
         {!dialogueOpen && <div className="exploration-status"><p>{navigation?.objective ?? (minglinOpeningAndre ? "先與安德烈交談。" : "走近維達利亞，開始調查。")}</p><small>{notice || "WASD／點地面移動 · E 互動 · M 地圖 · J 手記與道具 · H 說明 · 滾輪縮放"}</small><button type="button" onClick={() => setHelpOpen(true)}>不知道怎麼走？看目前可做的事</button></div>}
         {!dialogueOpen && speech.error && !error && <div className="speech-notice" role="status">{speech.error}</div>}
+
+        {ready && !introOpen && !helpOpen && !worldMapOpen && !journalOpen && !(dialogueOpen && activeLandmark) && visibleSceneNotice.length > 0 && (
+          <aside className="scene-message" aria-label="場景訊息">
+            <div className="scene-message-heading"><strong>{scene.display_name}・場景訊息</strong><button type="button" onClick={() => setSceneNotice([])} aria-label="關閉場景訊息">✕</button></div>
+            <div className="scene-message-content" role="status">
+              {visibleSceneNotice.map(message => <p key={message.id}><span>{message.speaker}：</span>{message.text}</p>)}
+            </div>
+          </aside>
+        )}
 
         {ready && error && !dialogueOpen && <div className="game-error-banner" role="alert">
           <p>{error}</p>
@@ -920,9 +958,10 @@ export default function Home() {
                   {busy && ready && <p className="thinking">{activeLandmark ? scene.scene_id === "veta_source" ? "維塔正在思索……" : "正在整理調查結果……" : `${profile.name}正在思索……`}</p>}
                   <div ref={endRef} />
                 </div>
-                <p className="dialogue-next">{storyNode === "minglin_path_open" ? "讀完後按右上角 ✕，從安德烈右側繞過，沿道路前往議會庭。" : navigation?.objective}</p>
-                {visibleChoices.length > 0 && (
+                <p className="dialogue-next">{storyNode === "minglin_path_open" ? "讀完後按右上角 ✕，從安德烈右側繞過，沿道路前往議會庭。" : storyNode === "minglin_arrival" && activeNpcId === "andre" ? "回答安德烈的盤問。不知道怎麼回答？可以在右上角「詢問連線」向艾倫求助。" : !activeLandmark && activeNpcId === "dasso" && npcChoices.some(choice => choice.choice_id === "dasso_ask_1" || choice.choice_id === "dasso_tell_observation") ? "提示：告知達索你在聖火觀察到的現象。" : navigation?.objective}</p>
+                {(visibleChoices.length > 0 || dassoReportShortcut) && (
                   <div className="dialogue-choices" aria-label="可選行動">
+                    {dassoReportShortcut && <button type="button" disabled={!ready || busy} onClick={() => openDialogue("dasso")}>去告訴達索你看到的現象</button>}
                     {visibleChoices.map((choice) => (
                       <button key={choice.choice_id} className={`${trackedChoice===choice.choice_id ? "is-tracked" : ""} ${springInvestigation && ["study_spring_ash", "study_spring_echo"].includes(choice.choice_id) ? "spring-clue-choice" : ""}`} type="button" disabled={!ready || busy} onClick={() => selectChoice(choice)}>
                         {choice.label}
@@ -938,7 +977,7 @@ export default function Home() {
                   <label htmlFor="dialogue-input" className="sr-only">對{activeLandmark ? "維塔" : profile.name}說話</label>
                   <input id="dialogue-input" value={input} onChange={(event) => { setInput(event.target.value); setInputType("text"); }} placeholder={ready ? (listening ? "正在聆聽……" : "說出你的想法……") : "等待後端連線……"} disabled={!ready || busy || listening} maxLength={2000} />
                   <button type="button" className={`voice-button ${listening ? "is-listening" : ""}`} onClick={toggleListening} disabled={!ready || busy || !voiceSupported} aria-label={listening ? "停止語音辨識" : "使用麥克風輸入"} title={voiceSupported ? "語音轉文字" : "瀏覽器不支援語音辨識"}>{listening ? "■" : "🎙"}</button>
-                  <button type="button" className={`voice-button ${speaking ? "is-speaking" : ""}`} onClick={() => void speakLastResponse()} disabled={!ttsSupported || !speech.canPlay || !lastNpcSpeech} aria-label={speaking ? "停止播放 NPC 回覆" : "播放 NPC 語音"} title={!speech.canPlay ? "角色語音關閉或尚未啟用" : speaking ? "停止播放" : "使用免費瀏覽器語音播放"}>{speaking ? "■" : "🔊"}</button>
+                  <button type="button" className={`voice-button ${speaking ? "is-speaking" : ""}`} onClick={() => void speakLastResponse()} disabled={!ttsSupported || !speech.canPlay || !replayLines.length} aria-label={speaking ? "停止播放 NPC 回覆" : "播放 NPC 語音"} title={!speech.canPlay ? "角色語音關閉或尚未啟用" : speaking ? "停止播放" : "使用免費瀏覽器語音播放"}>{speaking ? "■" : "🔊"}</button>
                   <button type="submit" disabled={!ready || busy || !input.trim()}>送出 ↗</button>
                 </form>}
               </>
@@ -964,6 +1003,11 @@ export default function Home() {
             <section className="game-overlay-card help-card" role="dialog" aria-modal="true" aria-label="操作說明">
               <button type="button" className="overlay-close" onClick={() => setHelpOpen(false)} aria-label="關閉說明">✕</button>
               <span className="overlay-rune">✧</span><h2>旅人指南</h2>
+              {(gameState?.act_story || gameState?.scene_story) && <div className="current-guidance scene-story-guidance" aria-label="這裡的故事">
+                <h3>這裡的故事{gameState?.scene_story ? `・${gameState.scene_story.title}` : ""}</h3>
+                {gameState?.act_story && <p><strong>{gameState.act_story.title}</strong>：{gameState.act_story.narration}</p>}
+                {gameState?.scene_story && <p>{gameState.scene_story.narration}</p>}
+              </div>}
               <div className="current-guidance" aria-label="目前劇情引導">
                 <h3>現在要做什麼</h3>
                 <p>{navigation?.objective ?? "走近人物或地標，查看目前可做的事。"}</p>
@@ -972,10 +1016,30 @@ export default function Home() {
                 {hasTravelChoices && <button type="button" onClick={() => { setHelpOpen(false); setWorldMapOpen(true); }}>開啟旅途地圖</button>}
               </div>
               <dl><div><dt>移動</dt><dd>左鍵點道路，或使用 WASD／方向鍵；手機可用畫面上的方向按鈕。</dd></div><div><dt>互動</dt><dd>點人物會自動走近並開啟對話；點地標可調查，靠近後也可按 E 互動。</dd></div><div><dt>旅途地圖</dt><dd>點左上角地圖或按 M 查看各地與可走路線；青色光點是目前位置，目的地依劇情逐步開放。</dd></div><div><dt>手記道具</dt><dd>按 J 或點右上「手記」查看調查線索與背包。道具可使用時，會在道具旁出現「使用」按鈕；使用結果會記入手記。</dd></div><div><dt>縮放</dt><dd>滑鼠滾輪或右側 ＋／－；手機可雙指縮放。點倍率可恢復全景。</dd></div><div><dt>轉身</dt><dd>右鍵點想面對的方向，或按 Q／R 原地轉身；手機可用 ↶／↷。</dd></div><div><dt>音樂</dt><dd>右上角按鈕可播放或關閉背景音樂。</dd></div><div><dt>說明</dt><dd>按 H 或點任務框內的「?」可重看本指南；按 Esc 關閉目前視窗。</dd></div></dl>
-              <div className="overlay-actions"><button type="button" className="secondary-button" onClick={() => { setHelpOpen(false); setIntroOpen(true); }}>重看前導</button><button type="button" onClick={() => setHelpOpen(false)}>繼續探索</button></div>
+              <div className="overlay-actions">
+                <button type="button" className="secondary-button" onClick={() => { stopCharacterVoice(); setHelpOpen(false); setIntroReplay(true); setIntroOpen(true); }}>重看前導</button>
+                <button type="button" className="secondary-button" onClick={replayOpening}>重看艾倫開場</button>
+                <button type="button" onClick={() => setHelpOpen(false)}>繼續探索</button>
+              </div>
             </section>
           </div>
         )}
+
+        {prologueQueue.length > 0 && !introOpen && (
+          <div className="game-overlay" role="presentation">
+            <section className="game-overlay-card prologue-card" role="dialog" aria-modal="true" aria-label="場景前導">
+              <span className="overlay-rune">✧</span>
+              <small className="prologue-kind">{prologueQueue[0].kind === "act" ? "新的一幕" : "抵達新地點"}</small>
+              <h2>{prologueQueue[0].title}</h2>
+              <p>{prologueQueue[0].narration}</p>
+              <p className="prologue-direction">{prologueQueue[0].direction}</p>
+              <p className="prologue-hint">之後可按 ? 在旅人指南重看。</p>
+              <div className="overlay-actions"><button type="button" onClick={() => setPrologueQueue(queue => queue.slice(1))}>{prologueQueue.length > 1 ? "下一張" : "開始探索"}</button></div>
+            </section>
+          </div>
+        )}
+
+        {openingDialogue && !introOpen && prologueQueue.length === 0 && <OpeningDialogue replay={openingReplay} onComplete={closeOpening} />}
 
         {restartConfirm && (
           <div className="game-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setRestartConfirm(false); }}>

@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from .parsed_action import ParsedAction
 from .player_view import PlayerViewState
 from .story import ResolvedStory
+from backend.schemas.scene_story import SceneStory
 
 
 class DeltaPayload(BaseModel):
@@ -53,3 +54,4 @@ class GameTurnResponse(BaseModel):
     state: PlayerViewState
     narrative: Optional[NarrativeAIResponse] = None
     available_endings: List[str] = Field(default_factory=list, description="當前可選結局清單")
+    prologues: List[SceneStory] = Field(default_factory=list, description="這回合第一次抵達場景或進入新的一幕時要跳出的場景卡")

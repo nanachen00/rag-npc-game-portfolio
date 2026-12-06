@@ -36,7 +36,10 @@ from backend.schemas.player_action import PlayerAction
         ("menmesvento", 79, "高"),
         ("menmesvento", 80, "至高"),
         ("menmesvento", 100, "至高"),
-        ("seth", 90, None),
+        ("seth", 30, "低"),
+        ("seth", 60, "高"),
+        ("syra", 40, "中"),
+        ("dasso", 90, None),
         ("veta", 30, None),
     ],
 )
@@ -134,7 +137,7 @@ async def test_planner_sends_trust_tier_without_raw_relation() -> None:
 
 @pytest.mark.asyncio
 async def test_untracked_npc_gets_no_trust_tier() -> None:
-    request = await _request_for("seth", 30)
+    request = await _request_for("dasso", 30)
 
     assert request.npc_trust is None
     assert request.npc_mode is None

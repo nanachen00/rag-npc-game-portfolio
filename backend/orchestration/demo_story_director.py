@@ -243,11 +243,16 @@ def build_demo_story_proposal(
             text=choice.response_text,
         )
 
+    lines = [dialogue]
+    if choice.aside_text:
+        # 現場狀況或提示：另起一行、以括號顯示的旁白
+        lines.append(DialogueLine(speaker_type=SpeakerType.NARRATOR, speaker_name="旁白", text=f"（{choice.aside_text}）"))
+
     return StoryProposal(
         session_id=action.session_id,
         turn_number=state.turn_count + 1,
         intent_summary=f"Resolve bounded demo story choice '{choice.choice_id}'.",
-        proposed_dialogue=[dialogue],
+        proposed_dialogue=lines,
         event_proposals=[
             EventProposal(
                 event_type="demo_story_progressed",

@@ -157,7 +157,12 @@ class RuleBasedStoryPlanner:
             emotion = "focused"
         elif npc_id == "dasso" and self._contains_any(normalized, ("聖火", "長老會", "調查")):
             intent_summary = "達索僅依公開的烈燚原現況回應。"
-            text = NPC_DIALOGUE_BY_ID["dasso_ask_1"].response_text
+            completed = set(state.story_progress.completed_choice_ids)
+            text = (
+                NPC_DIALOGUE_BY_ID["dasso_ask_fire_after"].response_text
+                if "dasso_tell_observation" in completed
+                else NPC_DIALOGUE_BY_ID["dasso_ask_1"].response_text
+            )
             emotion = "measured"
         elif npc_id == "seth" and self._contains_any(normalized, ("去向", "方向", "風沙", "流塵谷")):
             intent_summary = "塞特保留尚未公開的個人目的。"

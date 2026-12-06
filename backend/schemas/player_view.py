@@ -13,6 +13,7 @@ from backend.schemas.world_scene import WorldDiscovery, WorldSceneView
 from .alan_hud import AlanHud
 from .game_state import GameState
 from .player_choice import PlayerChoice
+from backend.schemas.scene_story import SceneStory
 
 
 class PlayerMapSceneView(BaseModel):
@@ -41,6 +42,7 @@ def project_navigation(state: GameState) -> PlayerNavigationView:
     from backend.content.characters import CHARACTER_PROFILES
 
     choices = build_player_choices(state, [])
+    choices_by_id = {choice.choice_id: choice for choice in choices}
     routes = {c.destination_scene_id: c for c in choices if c.destination_scene_id}
     from backend.content.demo_story import ITEM_DISCOVERY_CHOICE_IDS
 
@@ -59,6 +61,12 @@ def project_navigation(state: GameState) -> PlayerNavigationView:
         objective = "下一步：沿著鳴霖前方道路往前走，抵達議會庭。"
     elif state.story_progress.node_id == "minglin_council":
         objective = "下一步：與維達利亞交談。"
+    elif "return_to_minglin_for_veta" in choices_by_id:
+        label = choices_by_id["return_to_minglin_for_veta"].label
+        objective = f"下一步：選擇「{label}」，回到平衡議會後走近維達利亞交談。"
+    elif "enter_veta_source" in choices_by_id:
+        label = choices_by_id["enter_veta_source"].label
+        objective = f"下一步：可先與維達利亞交談；準備好後選擇「{label}」，沿水脈前往命脈之泉源頭。"
     elif state.current_scene_id == "veta_source" and state.story_progress.node_id == "veta_final_choice":
         objective = "下一步：面對維塔，查看目前可選的結局與行動。"
     elif decisions:
@@ -92,6 +100,8 @@ def project_navigation(state: GameState) -> PlayerNavigationView:
         route = routes.get(scene.scene_id)
         hint = (
             "你目前在這裡。" if current else
+            "抵達平衡議會後，走近維達利亞交談。" if route and route.choice_id == "return_to_minglin_for_veta" else
+            "前往命脈之泉源頭，與維塔見面。" if route and route.choice_id == "enter_veta_source" else
             "這條路線現在可以出發。" if route else
             "先在命脈之泉或符石林調查線索。" if not unlocked else
             "目前沒有直達路線，請依當前調查繼續探索。"
@@ -210,6 +220,9 @@ class PlayerViewState(BaseModel):
     world_scene: WorldSceneView | None = None
     navigation: PlayerNavigationView | None = None
     alan_hud: AlanHud | None = None
+    # 旅人指南的「這裡的故事」：目前場景與目前這一幕的場景卡
+    scene_story: SceneStory | None = None
+    act_story: SceneStory | None = None
     player: PlayerIdentityView
     npc_states: dict[str, NPCPublicStateView]
     created_at: datetime
@@ -223,6 +236,7 @@ def project_player_view(state: GameState) -> PlayerViewState:
     # projector itself consumes GameState, while this module defines the
     # player-facing projection that contains it.
     from backend.content.alan_hud import build_alan_hud
+    from backend.content.scene_prologues import current_act_story, current_scene_story
     from backend.content.items import ITEMS, remembrance_slab_text, vidalia_page_text
     from backend.content.story_findings import public_findings
     from backend.content.world_scenes import build_world_scene
@@ -251,6 +265,8 @@ def project_player_view(state: GameState) -> PlayerViewState:
         current_scene_id=state.current_scene_id,
         navigation=navigation,
         alan_hud=build_alan_hud(state, next_step=navigation.objective),
+        scene_story=current_scene_story(state),
+        act_story=current_act_story(state),
         world_scene=world,
         current_scene=PlayerSceneView(
             scene_id=scene.scene_id,
