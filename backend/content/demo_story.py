@@ -563,7 +563,7 @@ DEMO_STORY_CHOICES: tuple[DemoStoryChoiceDefinition, ...] = (
     _choice(
         "border_report", "border_ruins_preview", "border_ruins",
         "選擇通報長老會", "我選擇向長老會通報這次邊境相遇。",
-        "你選擇通報長老會，這次行動將沿長老協力的方向承接。你沒有取得裂隙拓印圖。",
+        "你選擇通報長老會，這次行動將沿長老協力的方向承接。你沒有取得新的線索。",
         "border_choice_resolved", "邊境抉擇：長老協力",
         action_mode=ActionMode.DIALOGUE, target_npc_id="seth", rule_event_id="E2-3_report",
         witness_npc_ids=("seth", "syra"), narrate_response=True,
@@ -571,7 +571,7 @@ DEMO_STORY_CHOICES: tuple[DemoStoryChoiceDefinition, ...] = (
     _choice(
         "border_ignore", "border_ruins_preview", "border_ruins",
         "暫不介入兩人的處境", "我決定暫不介入兩人的處境。",
-        "你暫不介入兩人的處境，沒有取得新的道具或路線。",
+        "你暫不介入兩人的處境，也沒有取得新的線索。",
         "border_choice_resolved", "邊境抉擇：暫不介入",
         action_mode=ActionMode.DIALOGUE, target_npc_id="seth", rule_event_id="E2-3_ignore",
         witness_npc_ids=("seth", "syra"), narrate_response=True,
@@ -815,7 +815,7 @@ DEMO_STORY_CHOICES: tuple[DemoStoryChoiceDefinition, ...] = (
     ),
     _choice(
         "return_to_minglin_for_veta", "dust_token_decided", "liuchen_valley",
-        "返回鳴霖尋找維塔", "我返回鳴霖，前往命脈之泉源頭。",
+        "返回鳴霖找維達利亞", "我返回鳴霖，去找維達利亞。",
         "三份真相讓沉默的泉水重新顯出流向。維達利亞在議會前等你，沒有阻止你走向源頭。",
         "veta_route_ready", "命脈之泉源頭",
         action_mode=ActionMode.MOVEMENT, destination_scene_id="minglin",
