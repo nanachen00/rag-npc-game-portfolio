@@ -91,3 +91,37 @@ def test_dasso_answers_only_after_the_player_reports_the_fire() -> None:
     state.story_progress.completed_choice_ids.append("dasso_tell_observation")
     assert labels() == ["詢問聖火", "詢問長老會"]
     assert all("沒有義務" not in choice.response_text for choice in available_npc_dialogue_choices(state, "dasso"))
+
+
+def test_seth_tells_his_story_when_the_player_waits() -> None:
+    from backend.content.demo_story import available_npc_dialogue_choices
+
+    state = GameState(session_id="seth", current_scene_id="border_ruins", player=PlayerState(player_id="player"))
+    ids = lambda npc: [choice.choice_id for choice in available_npc_dialogue_choices(state, npc)]
+
+    assert "seth_wait_for_story" not in ids("seth")
+    state.story_progress.completed_choice_ids.append("seth_offer_to_listen")
+    assert ids("seth")[-1] == "seth_wait_for_story"
+    state.story_progress.completed_choice_ids.append("seth_wait_for_story")
+    assert "seth_wait_for_story" not in ids("seth")
+
+
+@pytest.mark.parametrize(
+    ("decision", "seth_tone", "syra_tone"),
+    [("border_help_both", "grateful", "grateful"), ("border_report", "hostile", "hostile")],
+)
+def test_border_decision_changes_how_both_fugitives_answer(decision, seth_tone, syra_tone) -> None:
+    from backend.content.demo_story import available_npc_dialogue_choices
+
+    state = GameState(session_id="border", current_scene_id="border_ruins", player=PlayerState(player_id="player"))
+    state.story_progress.completed_choice_ids.append(decision)
+
+    assert available_npc_dialogue_choices(state, "seth")[0].emotion == seth_tone
+    assert available_npc_dialogue_choices(state, "syra")[0].emotion == syra_tone
+
+
+def test_border_decision_moves_both_relations() -> None:
+    from backend.rules.event_rules import EventRules
+
+    assert EventRules.get_event_effect("E2-3_help_both")["relation"] == {"seth": 30, "syra": 30}
+    assert EventRules.get_event_effect("E2-3_report")["relation"] == {"seth": -20, "syra": -20}

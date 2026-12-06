@@ -66,6 +66,39 @@ DASSO_TELL_OBSERVATION = NPCDialogueDefinition(
     "……你倒是看得仔細。聖火燒去前世的記憶，讓靈魂重新開始，這是人族的根本。火焰最近確實不太穩，長老會自然會處理——用不著外人操心。",
     "measured", keep_authored_dialogue=True,
 )
+# 塞特：表示願意先聽之後，可以安靜等他把自己的事說完（邊境抉擇之前）。
+SETH_WAIT_ID = "seth_wait_for_story"
+SETH_WAIT = NPCDialogueDefinition(
+    SETH_WAIT_ID, "安靜等塞特說下去", "我沒有催他，安靜地等塞特說下去。",
+    "……我在流塵谷醒過四次了。每過一百年，族人就因為思念把我埋得更深，我就得再醒來一次，重新記起每一個死去的人。"
+    "最近，我開始記不清了——我見過同伴碎成裂沙者的樣子，我不要變成那樣。所以我逃出來……人族的聖火，是我唯一能忘記一切的地方。",
+    "pleading", keep_authored_dialogue=True,
+)
+# 邊境抉擇之後，塞特與希拉依玩家的選擇改變態度（關係值也會跟著變化）
+SETH_AFTER_HELP = (
+    NPCDialogueDefinition("seth_ask_way_after_help", "詢問去向", "接下來你們要往哪裡走？",
+        "有你幫忙，我總算看得見出口了。等走到聖火那裡……我想，我終於可以休息了。", "grateful",
+        keep_authored_dialogue=True),
+    NPCDialogueDefinition("seth_ask_wind_after_help", "詢問風沙", "這一路的風沙還好嗎？",
+        "風還是一樣大。可是這次，我不用再一個人頂著它走了。", "warm", keep_authored_dialogue=True),
+)
+SETH_AFTER_REPORT = (
+    NPCDialogueDefinition("seth_ask_after_report", "詢問去向", "接下來你們要往哪裡走？",
+        "……你把我們交給了長老會。我沒什麼好跟你說的。", "hostile", keep_authored_dialogue=True),
+)
+SYRA_AFTER_HELP = (
+    NPCDialogueDefinition("syra_ask_box_after_help", "詢問記錄盒", "那只記錄盒現在安全了嗎？",
+        "暫時是。謝謝你願意幫我們——等我被好好埋下，這一世記下的事才不會白白消失。", "grateful",
+        keep_authored_dialogue=True),
+    NPCDialogueDefinition("syra_ask_journey_after_help", "詢問旅途", "你們打算怎麼走下去？",
+        "我和塞特會繼續往前走。如果你哪天在圖書館看見被刻意抹去的紀錄……那就是我們想留給你的東西。", "warm",
+        keep_authored_dialogue=True),
+)
+SYRA_AFTER_REPORT = (
+    NPCDialogueDefinition("syra_ask_after_report", "詢問旅途", "你們打算怎麼走下去？",
+        "別再問了。你已經做了選擇，我們只能自己想辦法。", "hostile", keep_authored_dialogue=True),
+)
+
 DASSO_AFTER_OBSERVATION = (
     NPCDialogueDefinition("dasso_ask_fire_after", "詢問聖火", "聖火最近的不穩定，是怎麼回事？",
         "聖火燃燒了千年，偶有起伏並不稀奇。長老會已經在看著它——你不必知道得更多。", "firm",
@@ -77,7 +110,10 @@ DASSO_AFTER_OBSERVATION = (
 
 NPC_DIALOGUE_BY_ID = {
     choice.choice_id: choice
-    for choices in (*NPC_DIALOGUE_CHOICES.values(), (DASSO_TELL_OBSERVATION,), DASSO_AFTER_OBSERVATION)
+    for choices in (
+        *NPC_DIALOGUE_CHOICES.values(), (DASSO_TELL_OBSERVATION,), DASSO_AFTER_OBSERVATION,
+        (SETH_WAIT,), SETH_AFTER_HELP, SETH_AFTER_REPORT, SYRA_AFTER_HELP, SYRA_AFTER_REPORT,
+    )
     for choice in choices
 }
 
@@ -90,4 +126,16 @@ def npc_dialogue_definitions(npc_id: str, completed_choice_ids: set[str]) -> tup
             return DASSO_AFTER_OBSERVATION
         if "observe_sacred_fire" in completed_choice_ids:
             return (DASSO_TELL_OBSERVATION,)
+    if npc_id in {"seth", "syra"}:
+        if "border_report" in completed_choice_ids:
+            return SETH_AFTER_REPORT if npc_id == "seth" else SYRA_AFTER_REPORT
+        if "border_help_both" in completed_choice_ids:
+            return SETH_AFTER_HELP if npc_id == "seth" else SYRA_AFTER_HELP
+    if (
+        npc_id == "seth"
+        and "seth_offer_to_listen" in completed_choice_ids
+        and SETH_WAIT_ID not in completed_choice_ids
+        and "border_ignore" not in completed_choice_ids
+    ):
+        return (*NPC_DIALOGUE_CHOICES["seth"], SETH_WAIT)
     return NPC_DIALOGUE_CHOICES.get(npc_id, ())
