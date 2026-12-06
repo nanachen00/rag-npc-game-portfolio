@@ -189,10 +189,12 @@ const previewScene: PlayerScene = {
 
 export default function Home() {
   const [introOpen, setIntroOpen] = useState(true);
+  const [introReplay, setIntroReplay] = useState(false);
   const [prologueQueue, setPrologueQueue] = useState<SceneStory[]>([]);
   // 新遊戲：第一幕場景卡關掉後，接著播放艾倫的開場對話
   const [openingPending, setOpeningPending] = useState(false);
   const [openingDialogue, setOpeningDialogue] = useState(false);
+  const [openingReplay, setOpeningReplay] = useState(false);
   const [profiles, setProfiles] = useState<Record<NpcId, CharacterProfile>>({
     vidalia: previewProfile, andre: previewAndreProfile, menmesvento: previewMenmesventoProfile,
     dasso: previewDassoProfile, seth: previewSethProfile, syra: previewSyraProfile,
@@ -237,6 +239,7 @@ export default function Home() {
   const [mapZoom, setMapZoom] = useState(MIN_MAP_ZOOM);
   const [npcReaction, setNpcReaction] = useState<{npcId: NpcId; cue: NpcReactionCue; sequence: number} | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  const helpButtonRef = useRef<HTMLButtonElement>(null);
   const canPersistConversationRef = useRef(true);
   const pendingActionRef = useRef<PendingAction | null>(null);
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
@@ -249,21 +252,37 @@ export default function Home() {
     proximity: springProximity,
     focused: springInvestigation,
     speaking,
-    paused: introOpen || helpOpen || worldMapOpen || journalOpen || restartConfirm || initializing,
+    paused: introOpen || prologueQueue.length > 0 || openingDialogue || helpOpen || worldMapOpen || journalOpen || restartConfirm || initializing,
   });
   const music = useSceneMusic(sceneMusic.src, speaking ? 0.07 : springAudio.listening ? 0.12 : springInvestigation ? 0.18 : dialogueOpen ? 0.11 : 0.2);
 
   const closeIntro = useCallback(() => {
     setIntroOpen(false);
     // 新遊戲沒有「抵達」的回合：關掉旅途前導時，顯示第一幕的場景卡
-    if (gameState?.turn_count === 0) {
+    if (!introReplay && gameState?.turn_count === 0) {
       if (gameState.act_story) {
         const openingCard = gameState.act_story;
         setPrologueQueue([openingCard]);
       }
       setOpeningPending(true);
     }
-  }, [gameState]);
+  }, [gameState, introReplay]);
+
+  function replayOpening() {
+    stopCharacterVoice();
+    setHelpOpen(false);
+    setDialogueOpen(false);
+    setWorldMapOpen(false);
+    setJournalOpen(false);
+    setOpeningReplay(true);
+    setOpeningDialogue(true);
+  }
+
+  const closeOpening = useCallback(() => {
+    setOpeningDialogue(false);
+    setOpeningReplay(false);
+    helpButtonRef.current?.focus();
+  }, []);
 
   useEffect(() => {
     if (openingPending && !introOpen && prologueQueue.length === 0) {
@@ -402,6 +421,7 @@ export default function Home() {
 
   useEffect(() => {
     function handleEscape(event: KeyboardEvent) {
+      if (openingDialogue || prologueQueue.length > 0) return;
       if (event.key === "Escape") {
         stopCharacterVoice();
         setHelpOpen(false);
@@ -425,7 +445,7 @@ export default function Home() {
     }
     window.addEventListener("keydown", handleEscape);
     return () => window.removeEventListener("keydown", handleEscape);
-  }, [introOpen, stopCharacterVoice]);
+  }, [introOpen, openingDialogue, prologueQueue.length, stopCharacterVoice]);
 
   async function initialize(id: string) {
     setSceneNotice([]);
@@ -779,9 +799,11 @@ export default function Home() {
     setInput("");
     setInputType("text");
     setIntroOpen(true);
+    setIntroReplay(false);
     setPrologueQueue([]);
     setOpeningPending(false);
     setOpeningDialogue(false);
+    setOpeningReplay(false);
     setNpcReaction(null);
     pendingActionRef.current = null;
     void initialize(id);
@@ -869,7 +891,7 @@ export default function Home() {
         <aside className="quest-banner" aria-label="目前任務">
           <span className="quest-emblem" aria-hidden="true">◇</span>
           <span><small>第 {turnNumber} 回合 · {generationMode === "external_model" ? "AI 互動" : "規則式劇情"}</small><strong>{questLabel}</strong></span>
-          <button type="button" className="help-button" onClick={() => setHelpOpen(true)} aria-label="查看操作說明" title="操作說明">?</button>
+          <button ref={helpButtonRef} type="button" className="help-button" onClick={() => setHelpOpen(true)} aria-label="查看操作說明" title="操作說明">?</button>
           <button type="button" className="restart-button" onClick={() => setRestartConfirm(true)} disabled={busy} aria-label="重新開始遊戲" title="重新開始">↺</button>
         </aside>
 
@@ -994,7 +1016,11 @@ export default function Home() {
                 {hasTravelChoices && <button type="button" onClick={() => { setHelpOpen(false); setWorldMapOpen(true); }}>開啟旅途地圖</button>}
               </div>
               <dl><div><dt>移動</dt><dd>左鍵點道路，或使用 WASD／方向鍵；手機可用畫面上的方向按鈕。</dd></div><div><dt>互動</dt><dd>點人物會自動走近並開啟對話；點地標可調查，靠近後也可按 E 互動。</dd></div><div><dt>旅途地圖</dt><dd>點左上角地圖或按 M 查看各地與可走路線；青色光點是目前位置，目的地依劇情逐步開放。</dd></div><div><dt>手記道具</dt><dd>按 J 或點右上「手記」查看調查線索與背包。道具可使用時，會在道具旁出現「使用」按鈕；使用結果會記入手記。</dd></div><div><dt>縮放</dt><dd>滑鼠滾輪或右側 ＋／－；手機可雙指縮放。點倍率可恢復全景。</dd></div><div><dt>轉身</dt><dd>右鍵點想面對的方向，或按 Q／R 原地轉身；手機可用 ↶／↷。</dd></div><div><dt>音樂</dt><dd>右上角按鈕可播放或關閉背景音樂。</dd></div><div><dt>說明</dt><dd>按 H 或點任務框內的「?」可重看本指南；按 Esc 關閉目前視窗。</dd></div></dl>
-              <div className="overlay-actions"><button type="button" className="secondary-button" onClick={() => { setHelpOpen(false); setIntroOpen(true); }}>重看前導</button><button type="button" onClick={() => setHelpOpen(false)}>繼續探索</button></div>
+              <div className="overlay-actions">
+                <button type="button" className="secondary-button" onClick={() => { stopCharacterVoice(); setHelpOpen(false); setIntroReplay(true); setIntroOpen(true); }}>重看前導</button>
+                <button type="button" className="secondary-button" onClick={replayOpening}>重看艾倫開場</button>
+                <button type="button" onClick={() => setHelpOpen(false)}>繼續探索</button>
+              </div>
             </section>
           </div>
         )}
@@ -1013,7 +1039,7 @@ export default function Home() {
           </div>
         )}
 
-        {openingDialogue && !introOpen && prologueQueue.length === 0 && <OpeningDialogue onComplete={() => setOpeningDialogue(false)} />}
+        {openingDialogue && !introOpen && prologueQueue.length === 0 && <OpeningDialogue replay={openingReplay} onComplete={closeOpening} />}
 
         {restartConfirm && (
           <div className="game-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setRestartConfirm(false); }}>

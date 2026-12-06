@@ -213,8 +213,17 @@ kbd { display: inline-block; min-width: 21px; margin-right: 7px; padding: 1px 4p
 .prologue-kind { display: block; color: #b9a77a; font-size: 12px; letter-spacing: .2em; }
 .game-overlay-card .prologue-direction { color: #f1d494; }
 .game-overlay-card .prologue-hint { color: #9c9478; font-size: 12px; margin-bottom: 14px; }
-.opening-dialogue { z-index: 6; cursor: pointer; }
-.opening-dialogue .opening-skip { font-size: 14px; letter-spacing: .08em; }
+.opening-overlay { position: absolute; z-index: 12; inset: 0; background: linear-gradient(180deg, #06100855, #06100822 45%, #061008bb), url("/game/forest-eye-backdrop.png") center / cover; }
+.opening-location { margin: 0; padding: clamp(24px, 5vw, 64px); color: #f1d494; font-size: clamp(16px, 2vw, 24px); letter-spacing: .18em; text-shadow: 0 2px 8px #000; }
+.opening-dialogue { max-height: calc(100% - 100px); overflow-y: auto; }
+.dialogue-panel.opening-dialogue.is-landmark .dialogue-history { flex: 0 0 auto; max-height: none; cursor: pointer; padding: 12px 0; }
+.opening-dialogue .dialogue-history p { font-size: clamp(15px, 1.3vw, 19px); line-height: 1.85; }
+.opening-dialogue .opening-skip { min-height: 44px; font-size: 14px; letter-spacing: .08em; }
+.opening-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 20px; }
+.opening-actions .dialogue-next { margin: 0; }
+.opening-next { margin-left: auto; min-width: 112px; min-height: 44px; padding: 10px 20px; border: 1px solid #d4ad62; color: #fff0c8; background: linear-gradient(#816935, #453718); font-size: 16px; letter-spacing: .08em; }
+.opening-next:hover { background: linear-gradient(#aa8840, #5a481f); }
+.opening-dialogue button:focus-visible { outline: 2px solid #fff0c8; outline-offset: 3px; }
 .current-guidance strong { color: #f1d494; font-size: 12px; }
 .current-guidance ul { margin: 6px 0 10px; padding-left: 20px; color: #f3e8ca; font-size: 13px; line-height: 1.7; }
 .current-guidance .guidance-how { margin-bottom: 10px; color: #cbcbb4; }

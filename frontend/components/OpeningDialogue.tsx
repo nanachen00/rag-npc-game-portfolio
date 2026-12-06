@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 type OpeningLine = { speaker: "主角" | "艾倫"; text: string };
 
@@ -20,44 +20,71 @@ export const OPENING_LINES: OpeningLine[] = [
   { speaker: "艾倫", text: "前面有人來了。先跟他談談吧。" },
 ];
 
-type Props = { onComplete: () => void };
+type Props = { onComplete: () => void; replay?: boolean };
 
-export default function OpeningDialogue({ onComplete }: Props) {
+export default function OpeningDialogue({ onComplete, replay = false }: Props) {
   const [index, setIndex] = useState(0);
+  const skipRef = useRef<HTMLButtonElement>(null);
+  const nextRef = useRef<HTMLButtonElement>(null);
   const line = OPENING_LINES[index];
   const isLast = index === OPENING_LINES.length - 1;
 
   const advance = useCallback(() => {
     if (isLast) onComplete();
-    else setIndex(current => current + 1);
+    else setIndex(current => Math.min(current + 1, OPENING_LINES.length - 1));
   }, [isLast, onComplete]);
 
   useEffect(() => {
+    nextRef.current?.focus();
+  }, []);
+
+  useEffect(() => {
     function onKey(event: KeyboardEvent) {
+      if (event.key === "Tab") {
+        const first = skipRef.current;
+        const last = nextRef.current;
+        if (event.shiftKey ? document.activeElement !== last : document.activeElement !== first) {
+          event.preventDefault();
+          (event.shiftKey ? last : first)?.focus();
+        }
+        return;
+      }
       if (event.key === "Enter" || event.key === " ") {
         event.preventDefault();
-        advance();
+        event.stopImmediatePropagation();
+        if (event.repeat) return;
+        // Handle button activation here too, so one keypress cannot also advance the panel.
+        if (document.activeElement === skipRef.current) onComplete();
+        else advance();
       } else if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopImmediatePropagation();
         onComplete();
       }
     }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, [advance, onComplete]);
 
   return (
-    <section className="dialogue-panel is-open is-landmark opening-dialogue" aria-label="開場對話" onClick={advance}>
-      <div className="dialogue-main">
-        <div className="dialogue-heading">
-          <div><h1>{line.speaker === "艾倫" ? "視網膜連線" : "你"}</h1></div>
-          <button type="button" className="close-dialogue opening-skip" onClick={(event) => { event.stopPropagation(); onComplete(); }} aria-label="跳過開場對話">跳過 ›</button>
+    <section className="opening-overlay" role="dialog" aria-modal="true" aria-label={replay ? "重看艾倫開場" : "開場對話"}>
+      <p className="opening-location">{replay ? "開場回顧" : "序章"} · 鳴霖邊界</p>
+      <div className="dialogue-panel is-open is-landmark opening-dialogue">
+        <div className="dialogue-main">
+          <div className="dialogue-heading">
+            <div><h1>{line.speaker === "艾倫" ? "視網膜連線" : "你"}</h1></div>
+            <button ref={skipRef} type="button" className="close-dialogue opening-skip" onClick={onComplete} aria-label={replay ? "結束重看" : "略過開場對話"}>{replay ? "結束重看" : "略過"} ›</button>
+          </div>
+          <div className="dialogue-history" aria-live="polite" aria-atomic="true" onClick={advance}>
+            {line.speaker === "艾倫"
+              ? <p className="line-npc"><span>艾倫：</span>{line.text}</p>
+              : <p className="line-player">{line.text}</p>}
+          </div>
+          <div className="opening-actions">
+            <p className="dialogue-next">點文字或按 Enter 繼續 · Esc {replay ? "返回遊戲" : "略過"}</p>
+            <button ref={nextRef} type="button" className="opening-next" onClick={advance}>{isLast ? (replay ? "回到遊戲" : "開始探索") : "下一句"}<span aria-hidden="true"> ›</span></button>
+          </div>
         </div>
-        <div className="dialogue-history" aria-live="polite">
-          {line.speaker === "艾倫"
-            ? <p className="line-npc"><span>艾倫：</span>{line.text}</p>
-            : <p className="line-player">{line.text}</p>}
-        </div>
-        <p className="dialogue-next">{isLast ? "點一下開始探索" : "點一下或按 Enter 繼續"}</p>
       </div>
     </section>
   );
