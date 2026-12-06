@@ -6,6 +6,7 @@ import MinglinGame, { approachTarget, isNpcId, interactWithTarget, movePlayer, t
 import WorldMap from "../components/WorldMap";
 import InvestigationJournal from "../components/InvestigationJournal";
 import StoryIntro from "../components/StoryIntro";
+import OpeningDialogue from "../components/OpeningDialogue";
 import AlanHud from "../components/AlanHud";
 import { playAlanCue } from "../lib/alan-audio";
 import {
@@ -198,6 +199,9 @@ const previewScene: PlayerScene = {
 export default function Home() {
   const [introOpen, setIntroOpen] = useState(true);
   const [prologueQueue, setPrologueQueue] = useState<SceneStory[]>([]);
+  // 新遊戲：第一幕場景卡關掉後，接著播放艾倫的開場對話
+  const [openingPending, setOpeningPending] = useState(false);
+  const [openingDialogue, setOpeningDialogue] = useState(false);
   const [profiles, setProfiles] = useState<Record<NpcId, CharacterProfile>>({
     vidalia: previewProfile, andre: previewAndreProfile, menmesvento: previewMenmesventoProfile,
     dasso: previewDassoProfile, seth: previewSethProfile, syra: previewSyraProfile,
@@ -262,11 +266,21 @@ export default function Home() {
   const closeIntro = useCallback(() => {
     setIntroOpen(false);
     // 新遊戲沒有「抵達」的回合：關掉旅途前導時，顯示第一幕的場景卡
-    if (gameState?.turn_count === 0 && gameState.act_story) {
-      const openingCard = gameState.act_story;
-      setPrologueQueue([openingCard]);
+    if (gameState?.turn_count === 0) {
+      if (gameState.act_story) {
+        const openingCard = gameState.act_story;
+        setPrologueQueue([openingCard]);
+      }
+      setOpeningPending(true);
     }
   }, [gameState]);
+
+  useEffect(() => {
+    if (openingPending && !introOpen && prologueQueue.length === 0) {
+      setOpeningPending(false);
+      setOpeningDialogue(true);
+    }
+  }, [openingPending, introOpen, prologueQueue.length]);
 
   useEffect(() => {
     if (acquiredItems.length === 0) return;
@@ -787,6 +801,8 @@ export default function Home() {
     setInputType("text");
     setIntroOpen(true);
     setPrologueQueue([]);
+    setOpeningPending(false);
+    setOpeningDialogue(false);
     setNpcReaction(null);
     pendingActionRef.current = null;
     void initialize(id);
@@ -818,7 +834,7 @@ export default function Home() {
         onError={music.onError}
       />
       <section className="map-stage" aria-label={`斜俯視的${scene.region_name}遊戲地圖`}>
-        {sessionId && <MinglinGame key={`${sessionId}:${scene.scene_id}:${sceneImageUrl}:${scene.tilemap_url}`} backgroundUrl={sceneImageUrl} sceneId={scene.scene_id} tilemapUrl={scene.tilemap_url} sceneName={scene.display_name} npcNames={Object.fromEntries(Object.entries(profiles).map(([id, profile]) => [id, profile.name])) as Record<NpcId, string>} reaction={npcReaction} visibleNpcIds={visibleNpcIds} interactiveNpcIds={interactiveNpcIds} forwardTriggerEnabled={storyNode === "minglin_path_open" && Boolean(forwardChoice)} paused={introOpen || prologueQueue.length > 0 || dialogueOpen || helpOpen || worldMapOpen || journalOpen || restartConfirm || busy || initializing || !ready} onNearChange={setNearTarget} onInteract={openDialogue} onReachForward={handleForwardReached} onZoomChange={setMapZoom} onSpringProximityChange={setSpringProximity} />}
+        {sessionId && <MinglinGame key={`${sessionId}:${scene.scene_id}:${sceneImageUrl}:${scene.tilemap_url}`} backgroundUrl={sceneImageUrl} sceneId={scene.scene_id} tilemapUrl={scene.tilemap_url} sceneName={scene.display_name} npcNames={Object.fromEntries(Object.entries(profiles).map(([id, profile]) => [id, profile.name])) as Record<NpcId, string>} reaction={npcReaction} visibleNpcIds={visibleNpcIds} interactiveNpcIds={interactiveNpcIds} forwardTriggerEnabled={storyNode === "minglin_path_open" && Boolean(forwardChoice)} paused={introOpen || prologueQueue.length > 0 || openingDialogue || dialogueOpen || helpOpen || worldMapOpen || journalOpen || restartConfirm || busy || initializing || !ready} onNearChange={setNearTarget} onInteract={openDialogue} onReachForward={handleForwardReached} onZoomChange={setMapZoom} onSpringProximityChange={setSpringProximity} />}
         <div className="scene-vignette" aria-hidden="true" />
         <AlanHud hud={alanHud} sessionId={sessionId} stateVersion={stateVersion} compactAroundCouncil={scene.scene_id === "minglin"} voiceEnabled={speech.canPlay} onAskStart={speech.prepare} onReplay={() => { if (alanHud) speakCharacterWithTts("alan", alanHud.message); }} onSpeakReply={text => speakCharacterWithTts("alan", text)} />
 
@@ -1007,6 +1023,8 @@ export default function Home() {
             </section>
           </div>
         )}
+
+        {openingDialogue && !introOpen && prologueQueue.length === 0 && <OpeningDialogue onComplete={() => setOpeningDialogue(false)} />}
 
         {restartConfirm && (
           <div className="game-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setRestartConfirm(false); }}>

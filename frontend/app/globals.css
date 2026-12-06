@@ -203,6 +203,8 @@ kbd { display: inline-block; min-width: 21px; margin-right: 7px; padding: 1px 4p
 .prologue-kind { display: block; color: #b9a77a; font-size: 12px; letter-spacing: .2em; }
 .game-overlay-card .prologue-direction { color: #f1d494; }
 .game-overlay-card .prologue-hint { color: #9c9478; font-size: 12px; margin-bottom: 14px; }
+.opening-dialogue { z-index: 6; cursor: pointer; }
+.opening-dialogue .opening-skip { font-size: 14px; letter-spacing: .08em; }
 .current-guidance strong { color: #f1d494; font-size: 12px; }
 .current-guidance ul { margin: 6px 0 10px; padding-left: 20px; color: #f3e8ca; font-size: 13px; line-height: 1.7; }
 .current-guidance .guidance-how { margin-bottom: 10px; color: #cbcbb4; }
