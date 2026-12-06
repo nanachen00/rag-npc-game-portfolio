@@ -77,13 +77,17 @@ def test_alan_adapter_uses_the_gateway_route_key() -> None:
     assert seen["model"] == "alan-lora"
 
 
-def test_dasso_refuses_with_a_hint_until_told_what_the_player_saw() -> None:
-    from backend.content.demo_story import DEMO_STORY_CHOICES
-    from backend.content.npc_dialogue import NPC_DIALOGUE_BY_ID
+def test_dasso_answers_only_after_the_player_reports_the_fire() -> None:
+    from backend.content.demo_story import available_npc_dialogue_choices
 
-    refusal = NPC_DIALOGUE_BY_ID["dasso_ask_1"]
+    state = GameState(session_id="dasso", current_scene_id="lieyi_plains", player=PlayerState(player_id="player"))
+    labels = lambda: [choice.label for choice in available_npc_dialogue_choices(state, "dasso")]
+    refusal = next(choice for choice in available_npc_dialogue_choices(state, "dasso") if choice.label == "詢問聖火")
+
     assert refusal.response_text == "聖火與長老會的事，我沒有義務要告訴你。"
     assert refusal.aside_text and refusal.keep_authored_dialogue
-    tell = next(choice for choice in DEMO_STORY_CHOICES if choice.choice_id == "tell_dasso_fire_observation")
-    assert tell.required_completed_choice_ids == ("observe_sacred_fire",)
-    assert tell.keep_authored_dialogue
+    state.story_progress.completed_choice_ids.append("observe_sacred_fire")
+    assert labels() == ["告知達索你觀察到的現象"]
+    state.story_progress.completed_choice_ids.append("dasso_tell_observation")
+    assert labels() == ["詢問聖火", "詢問長老會"]
+    assert all("沒有義務" not in choice.response_text for choice in available_npc_dialogue_choices(state, "dasso"))

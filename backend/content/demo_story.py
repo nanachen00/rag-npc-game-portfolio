@@ -8,7 +8,7 @@ state change still passes through the normal proposal resolver.
 from dataclasses import dataclass, replace
 
 from backend.content.characters import CHARACTER_PROFILES, npc_is_present
-from backend.content.npc_dialogue import NPC_DIALOGUE_CHOICES
+from backend.content.npc_dialogue import NPC_DIALOGUE_CHOICES, npc_dialogue_definitions
 from backend.schemas.game_state import GameState, StoryPhase
 from backend.schemas.player_action import ActionMode
 from backend.schemas.player_choice import PlayerChoice
@@ -419,22 +419,6 @@ DEMO_STORY_CHOICES: tuple[DemoStoryChoiceDefinition, ...] = (
         visual_signal="ember",
         reveal_clue_ids=("sacred_fire_cycle",),
         aside_text="這個聖火的火焰忽大忽小，似乎不太穩定。",
-    ),
-    # 觀察過聖火之後，才能把看到的現象告訴達索，換得他的回應（只能一次）
-    _choice(
-        "tell_dasso_fire_observation",
-        "demo_fire_complete",
-        "lieyi_plains",
-        "告知達索你觀察到的現象",
-        "我告訴達索：聖火的火焰忽大忽小，很不穩定，連木乃伊也被送進火裡輪迴。",
-        "……你倒是看得仔細。聖火燒去前世的記憶，讓靈魂重新開始，這是人族的根本。火焰最近確實不太穩，長老會自然會處理——用不著外人操心。",
-        "demo_fire_complete",
-        "Demo 完成：輪迴的代價",
-        action_mode=ActionMode.DIALOGUE,
-        target_npc_id="dasso",
-        required_completed_choice_ids=("observe_sacred_fire",),
-        once_group="tell_dasso_fire_observation",
-        keep_authored_dialogue=True,
     ),
     _choice(
         "question_fire_elder_motive",
@@ -1659,7 +1643,7 @@ def available_npc_dialogue_choices(state: GameState, npc_id: str) -> tuple[DemoS
             aside_text=definition.aside_text,
             keep_authored_dialogue=definition.keep_authored_dialogue,
         )
-        for definition in NPC_DIALOGUE_CHOICES.get(npc_id, ())
+        for definition in npc_dialogue_definitions(npc_id, set(state.story_progress.completed_choice_ids))
     )
 
 

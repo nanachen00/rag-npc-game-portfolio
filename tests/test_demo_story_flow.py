@@ -192,7 +192,6 @@ def test_every_authored_story_edge_is_playable_end_to_end(tmp_path) -> None:
             "study_spring_ash",
             "enter_lieyi_plains",
             "observe_sacred_fire",
-            "tell_dasso_fire_observation",
             "return_with_fire_findings",
             "review_demo_findings",
             "travel_to_minglin_rune_grove",

@@ -58,8 +58,37 @@ NPC_DIALOGUE_CHOICES = {
     ),
 }
 
+# 達索的回應依玩家進度改變：未調查聖火 → 拒答並提示；調查過、還沒告知 → 可以告知；
+# 告知之後 → 詢問聖火、長老會都會得到回答。
+DASSO_TELL_OBSERVATION_ID = "dasso_tell_observation"
+DASSO_TELL_OBSERVATION = NPCDialogueDefinition(
+    DASSO_TELL_OBSERVATION_ID, "告知達索你觀察到的現象",
+    "我告訴達索：聖火的火焰忽大忽小，很不穩定，連木乃伊也被送進火裡輪迴。",
+    "……你倒是看得仔細。聖火燒去前世的記憶，讓靈魂重新開始，這是人族的根本。火焰最近確實不太穩，長老會自然會處理——用不著外人操心。",
+    "measured", keep_authored_dialogue=True,
+)
+DASSO_AFTER_OBSERVATION = (
+    NPCDialogueDefinition("dasso_ask_fire_after", "詢問聖火", "聖火最近的不穩定，是怎麼回事？",
+        "聖火燃燒了千年，偶有起伏並不稀奇。長老會已經在看著它——你不必知道得更多。", "firm",
+        keep_authored_dialogue=True),
+    NPCDialogueDefinition("dasso_ask_elders_after", "詢問長老會", "長老會打算怎麼處理聖火？",
+        "長老會守護人族的秩序，聖火的事自有長老們決定。等你更值得信任，或許會有人告訴你更多。", "guarded",
+        keep_authored_dialogue=True),
+)
+
 NPC_DIALOGUE_BY_ID = {
     choice.choice_id: choice
-    for choices in NPC_DIALOGUE_CHOICES.values()
+    for choices in (*NPC_DIALOGUE_CHOICES.values(), (DASSO_TELL_OBSERVATION,), DASSO_AFTER_OBSERVATION)
     for choice in choices
 }
+
+
+def npc_dialogue_definitions(npc_id: str, completed_choice_ids: set[str]) -> tuple[NPCDialogueDefinition, ...]:
+    """目前可用的固定對話；達索依是否調查過聖火、是否已告知而不同。"""
+
+    if npc_id == "dasso":
+        if DASSO_TELL_OBSERVATION_ID in completed_choice_ids:
+            return DASSO_AFTER_OBSERVATION
+        if "observe_sacred_fire" in completed_choice_ids:
+            return (DASSO_TELL_OBSERVATION,)
+    return NPC_DIALOGUE_CHOICES.get(npc_id, ())
