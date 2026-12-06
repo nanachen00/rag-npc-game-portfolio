@@ -313,6 +313,8 @@ export default function Home() {
     : gameState?.world_scene.npc_id === activeNpcId
     ? playerChoices : playerChoices.filter(choice => choice.action_mode === "movement" || choice.target_npc_id === activeNpcId);
   const npcChoices = npcChoiceSet?.npcId === activeNpcId ? npcChoiceSet.choices : [];
+  // 調查完聖火、還沒告知達索時，在聖火的調查框提供捷徑：直接打開達索的對話框
+  const dassoReportShortcut = activeLandmark && activeNpcId === "dasso" && npcChoices.some(choice => choice.choice_id === "dasso_tell_observation");
   const candidateChoices = activeLandmark ? playerChoices
     : activeNpcId === "vidalia" && scene.scene_id === "minglin" ? sceneChoices
       : [...sceneChoices, ...npcChoices];
@@ -372,7 +374,8 @@ export default function Home() {
   useEffect(() => {
     if (!ready || !sessionId) return;
     let current = true;
-    if (!dialogueOpen || activeLandmark || activeNpcId === "vidalia" && scene.scene_id === "minglin") return;
+    // 調查地標時也取得場景人物的選項，用來判斷是否顯示「去找他」的捷徑
+    if (!dialogueOpen || activeNpcId === "vidalia" && scene.scene_id === "minglin") return;
     setNpcChoiceSet(null);
     void requestJson<PlayerChoice[]>(`/api/game/${sessionId}/choices?npc_id=${activeNpcId}`)
       .then(choices => { if (current) setNpcChoiceSet({npcId: activeNpcId, choices}); })
@@ -948,9 +951,10 @@ export default function Home() {
                   {busy && ready && <p className="thinking">{activeLandmark ? scene.scene_id === "veta_source" ? "維塔正在思索……" : "正在整理調查結果……" : `${profile.name}正在思索……`}</p>}
                   <div ref={endRef} />
                 </div>
-                <p className="dialogue-next">{storyNode === "minglin_path_open" ? "讀完後按右上角 ✕，從安德烈右側繞過，沿道路前往議會庭。" : storyNode === "minglin_arrival" && activeNpcId === "andre" ? "回答安德烈的盤問。不知道怎麼回答？可以在右上角「詢問連線」向艾倫求助。" : activeNpcId === "dasso" && npcChoices.some(choice => choice.choice_id === "dasso_ask_1" || choice.choice_id === "dasso_tell_observation") ? "提示：告知達索你在聖火觀察到的現象。" : navigation?.objective}</p>
-                {visibleChoices.length > 0 && (
+                <p className="dialogue-next">{storyNode === "minglin_path_open" ? "讀完後按右上角 ✕，從安德烈右側繞過，沿道路前往議會庭。" : storyNode === "minglin_arrival" && activeNpcId === "andre" ? "回答安德烈的盤問。不知道怎麼回答？可以在右上角「詢問連線」向艾倫求助。" : !activeLandmark && activeNpcId === "dasso" && npcChoices.some(choice => choice.choice_id === "dasso_ask_1" || choice.choice_id === "dasso_tell_observation") ? "提示：告知達索你在聖火觀察到的現象。" : navigation?.objective}</p>
+                {(visibleChoices.length > 0 || dassoReportShortcut) && (
                   <div className="dialogue-choices" aria-label="可選行動">
+                    {dassoReportShortcut && <button type="button" disabled={!ready || busy} onClick={() => openDialogue("dasso")}>去告訴達索你看到的現象</button>}
                     {visibleChoices.map((choice) => (
                       <button key={choice.choice_id} className={`${trackedChoice===choice.choice_id ? "is-tracked" : ""} ${springInvestigation && ["study_spring_ash", "study_spring_echo"].includes(choice.choice_id) ? "spring-clue-choice" : ""}`} type="button" disabled={!ready || busy} onClick={() => selectChoice(choice)}>
                         {choice.label}
