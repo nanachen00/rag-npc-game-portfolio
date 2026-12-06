@@ -8,7 +8,7 @@ state change still passes through the normal proposal resolver.
 from dataclasses import dataclass, replace
 
 from backend.content.characters import CHARACTER_PROFILES, npc_is_present
-from backend.content.npc_dialogue import NPC_DIALOGUE_CHOICES
+from backend.content.npc_dialogue import NPC_DIALOGUE_CHOICES, npc_dialogue_definitions
 from backend.schemas.game_state import GameState, StoryPhase
 from backend.schemas.player_action import ActionMode
 from backend.schemas.player_choice import PlayerChoice
@@ -61,6 +61,10 @@ class DemoStoryChoiceDefinition:
     required_inventory_ids: tuple[str, ...] = ()
     # 選完後把指定角色的關係值至少拉到這個數（規格 v3：安德烈引薦讓門梅司文托回到 20）
     relation_floor: tuple[tuple[str, int], ...] = ()
+    # 回覆後另起一行的旁白小字（以括號顯示），例如現場狀況或提示
+    aside_text: str | None = None
+    # 劇情關鍵台詞：AI 模式也照寫好的台詞說，不交給模型重新生成
+    keep_authored_dialogue: bool = False
 
     def to_player_choice(self) -> PlayerChoice:
         return PlayerChoice(
@@ -153,12 +157,13 @@ DEMO_STORY_CHOICES: tuple[DemoStoryChoiceDefinition, ...] = (
         "minglin_arrival",
         "minglin",
         "與安德烈交談",
-        "我和安德烈交談，請告訴我接下來該怎麼走。",
-        "你醒在鳴霖林間的入口。先別急著靠近議會庭——沿著前方的路走，等你看清這片森林，我再告訴你該找誰。",
+        "我回答安德烈：我剛在這裡醒來，想不起自己從哪裡來。",
+        "……我是安德烈，鳴霖的精靈，負責巡查各地邊界。你連自己從哪裡來都說不清楚，身上還帶著陌生的氣息，我不能放你在林地裡亂走。沿著前方的路去議會庭，維達利亞會判斷你是什麼人——我會在後面看著。",
         "minglin_path_open",
         "鳴霖・前往議會庭",
         action_mode=ActionMode.DIALOGUE,
         target_npc_id="andre",
+        keep_authored_dialogue=True,
     ),
     _choice(
         "walk_to_council",
@@ -408,11 +413,12 @@ DEMO_STORY_CHOICES: tuple[DemoStoryChoiceDefinition, ...] = (
         "lieyi_plains",
         "觀察聖火輪迴",
         "我觀察木乃伊進入聖火後的轉生規則。",
-        "聖火不是單純的毀滅：它把木乃伊送回人族，讓兩族爭奪同一批靈魂的矛盾顯現出來。",
+        "聖火不只是單純的輪迴信仰：人族將木乃伊也丟入聖火之中加入輪迴，兩族間不同的生死觀造成無解的矛盾與紛爭。",
         "demo_fire_complete",
         "Demo 完成：輪迴的代價",
         visual_signal="ember",
         reveal_clue_ids=("sacred_fire_cycle",),
+        aside_text="這個聖火的火焰忽大忽小，似乎不太穩定。",
     ),
     _choice(
         "question_fire_elder_motive",
@@ -557,7 +563,7 @@ DEMO_STORY_CHOICES: tuple[DemoStoryChoiceDefinition, ...] = (
     _choice(
         "border_report", "border_ruins_preview", "border_ruins",
         "選擇通報長老會", "我選擇向長老會通報這次邊境相遇。",
-        "你選擇通報長老會，這次行動將沿長老協力的方向承接。你沒有取得裂隙拓印圖。",
+        "你選擇通報長老會，這次行動將沿長老協力的方向承接。你沒有取得新的線索。",
         "border_choice_resolved", "邊境抉擇：長老協力",
         action_mode=ActionMode.DIALOGUE, target_npc_id="seth", rule_event_id="E2-3_report",
         witness_npc_ids=("seth", "syra"), narrate_response=True,
@@ -565,7 +571,7 @@ DEMO_STORY_CHOICES: tuple[DemoStoryChoiceDefinition, ...] = (
     _choice(
         "border_ignore", "border_ruins_preview", "border_ruins",
         "暫不介入兩人的處境", "我決定暫不介入兩人的處境。",
-        "你暫不介入兩人的處境，沒有取得新的道具或路線。",
+        "你暫不介入兩人的處境，也沒有取得新的線索。",
         "border_choice_resolved", "邊境抉擇：暫不介入",
         action_mode=ActionMode.DIALOGUE, target_npc_id="seth", rule_event_id="E2-3_ignore",
         witness_npc_ids=("seth", "syra"), narrate_response=True,
@@ -809,7 +815,7 @@ DEMO_STORY_CHOICES: tuple[DemoStoryChoiceDefinition, ...] = (
     ),
     _choice(
         "return_to_minglin_for_veta", "dust_token_decided", "liuchen_valley",
-        "返回鳴霖尋找維塔", "我返回鳴霖，前往命脈之泉源頭。",
+        "返回鳴霖找維達利亞", "我返回鳴霖，去找維達利亞。",
         "三份真相讓沉默的泉水重新顯出流向。維達利亞在議會前等你，沒有阻止你走向源頭。",
         "veta_route_ready", "命脈之泉源頭",
         action_mode=ActionMode.MOVEMENT, destination_scene_id="minglin",
@@ -1634,8 +1640,10 @@ def available_npc_dialogue_choices(state: GameState, npc_id: str) -> tuple[DemoS
             state.story_progress.node_id, state.story_progress.chapter_title,
             action_mode=ActionMode.DIALOGUE, target_npc_id=npc_id,
             emotion=definition.emotion,
+            aside_text=definition.aside_text,
+            keep_authored_dialogue=definition.keep_authored_dialogue,
         )
-        for definition in NPC_DIALOGUE_CHOICES.get(npc_id, ())
+        for definition in npc_dialogue_definitions(npc_id, set(state.story_progress.completed_choice_ids))
     )
 
 

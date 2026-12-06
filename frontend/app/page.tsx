@@ -6,6 +6,7 @@ import MinglinGame, { approachTarget, isNpcId, interactWithTarget, movePlayer, t
 import WorldMap from "../components/WorldMap";
 import InvestigationJournal from "../components/InvestigationJournal";
 import StoryIntro from "../components/StoryIntro";
+import OpeningDialogue from "../components/OpeningDialogue";
 import AlanHud from "../components/AlanHud";
 import { playAlanCue } from "../lib/alan-audio";
 import {
@@ -198,6 +199,9 @@ const previewScene: PlayerScene = {
 export default function Home() {
   const [introOpen, setIntroOpen] = useState(true);
   const [prologueQueue, setPrologueQueue] = useState<SceneStory[]>([]);
+  // 新遊戲：第一幕場景卡關掉後，接著播放艾倫的開場對話
+  const [openingPending, setOpeningPending] = useState(false);
+  const [openingDialogue, setOpeningDialogue] = useState(false);
   const [profiles, setProfiles] = useState<Record<NpcId, CharacterProfile>>({
     vidalia: previewProfile, andre: previewAndreProfile, menmesvento: previewMenmesventoProfile,
     dasso: previewDassoProfile, seth: previewSethProfile, syra: previewSyraProfile,
@@ -262,11 +266,21 @@ export default function Home() {
   const closeIntro = useCallback(() => {
     setIntroOpen(false);
     // 新遊戲沒有「抵達」的回合：關掉旅途前導時，顯示第一幕的場景卡
-    if (gameState?.turn_count === 0 && gameState.act_story) {
-      const openingCard = gameState.act_story;
-      setPrologueQueue([openingCard]);
+    if (gameState?.turn_count === 0) {
+      if (gameState.act_story) {
+        const openingCard = gameState.act_story;
+        setPrologueQueue([openingCard]);
+      }
+      setOpeningPending(true);
     }
   }, [gameState]);
+
+  useEffect(() => {
+    if (openingPending && !introOpen && prologueQueue.length === 0) {
+      setOpeningPending(false);
+      setOpeningDialogue(true);
+    }
+  }, [openingPending, introOpen, prologueQueue.length]);
 
   useEffect(() => {
     if (acquiredItems.length === 0) return;
@@ -299,6 +313,8 @@ export default function Home() {
     : gameState?.world_scene.npc_id === activeNpcId
     ? playerChoices : playerChoices.filter(choice => choice.action_mode === "movement" || choice.target_npc_id === activeNpcId);
   const npcChoices = npcChoiceSet?.npcId === activeNpcId ? npcChoiceSet.choices : [];
+  // 調查完聖火、還沒告知達索時，在聖火的調查框提供捷徑：直接打開達索的對話框
+  const dassoReportShortcut = activeLandmark && activeNpcId === "dasso" && npcChoices.some(choice => choice.choice_id === "dasso_tell_observation");
   const candidateChoices = activeLandmark ? playerChoices
     : activeNpcId === "vidalia" && scene.scene_id === "minglin" ? sceneChoices
       : [...sceneChoices, ...npcChoices];
@@ -358,7 +374,8 @@ export default function Home() {
   useEffect(() => {
     if (!ready || !sessionId) return;
     let current = true;
-    if (!dialogueOpen || activeLandmark || activeNpcId === "vidalia" && scene.scene_id === "minglin") return;
+    // 調查地標時也取得場景人物的選項，用來判斷是否顯示「去找他」的捷徑
+    if (!dialogueOpen || activeNpcId === "vidalia" && scene.scene_id === "minglin") return;
     setNpcChoiceSet(null);
     void requestJson<PlayerChoice[]>(`/api/game/${sessionId}/choices?npc_id=${activeNpcId}`)
       .then(choices => { if (current) setNpcChoiceSet({npcId: activeNpcId, choices}); })
@@ -787,6 +804,8 @@ export default function Home() {
     setInputType("text");
     setIntroOpen(true);
     setPrologueQueue([]);
+    setOpeningPending(false);
+    setOpeningDialogue(false);
     setNpcReaction(null);
     pendingActionRef.current = null;
     void initialize(id);
@@ -818,7 +837,7 @@ export default function Home() {
         onError={music.onError}
       />
       <section className="map-stage" aria-label={`斜俯視的${scene.region_name}遊戲地圖`}>
-        {sessionId && <MinglinGame key={`${sessionId}:${scene.scene_id}:${sceneImageUrl}:${scene.tilemap_url}`} backgroundUrl={sceneImageUrl} sceneId={scene.scene_id} tilemapUrl={scene.tilemap_url} sceneName={scene.display_name} npcNames={Object.fromEntries(Object.entries(profiles).map(([id, profile]) => [id, profile.name])) as Record<NpcId, string>} reaction={npcReaction} visibleNpcIds={visibleNpcIds} interactiveNpcIds={interactiveNpcIds} forwardTriggerEnabled={storyNode === "minglin_path_open" && Boolean(forwardChoice)} paused={introOpen || prologueQueue.length > 0 || dialogueOpen || helpOpen || worldMapOpen || journalOpen || restartConfirm || busy || initializing || !ready} onNearChange={setNearTarget} onInteract={openDialogue} onReachForward={handleForwardReached} onZoomChange={setMapZoom} onSpringProximityChange={setSpringProximity} />}
+        {sessionId && <MinglinGame key={`${sessionId}:${scene.scene_id}:${sceneImageUrl}:${scene.tilemap_url}`} backgroundUrl={sceneImageUrl} sceneId={scene.scene_id} tilemapUrl={scene.tilemap_url} sceneName={scene.display_name} npcNames={Object.fromEntries(Object.entries(profiles).map(([id, profile]) => [id, profile.name])) as Record<NpcId, string>} reaction={npcReaction} visibleNpcIds={visibleNpcIds} interactiveNpcIds={interactiveNpcIds} forwardTriggerEnabled={storyNode === "minglin_path_open" && Boolean(forwardChoice)} paused={introOpen || prologueQueue.length > 0 || openingDialogue || dialogueOpen || helpOpen || worldMapOpen || journalOpen || restartConfirm || busy || initializing || !ready} onNearChange={setNearTarget} onInteract={openDialogue} onReachForward={handleForwardReached} onZoomChange={setMapZoom} onSpringProximityChange={setSpringProximity} />}
         <div className="scene-vignette" aria-hidden="true" />
         <AlanHud hud={alanHud} sessionId={sessionId} stateVersion={stateVersion} compactAroundCouncil={scene.scene_id === "minglin"} voiceEnabled={speech.canPlay} onAskStart={speech.prepare} onReplay={() => { if (alanHud) speakCharacterWithTts("alan", alanHud.message); }} onSpeakReply={text => speakCharacterWithTts("alan", text)} />
 
@@ -932,9 +951,10 @@ export default function Home() {
                   {busy && ready && <p className="thinking">{activeLandmark ? scene.scene_id === "veta_source" ? "維塔正在思索……" : "正在整理調查結果……" : `${profile.name}正在思索……`}</p>}
                   <div ref={endRef} />
                 </div>
-                <p className="dialogue-next">{storyNode === "minglin_path_open" ? "讀完後按右上角 ✕，從安德烈右側繞過，沿道路前往議會庭。" : navigation?.objective}</p>
-                {visibleChoices.length > 0 && (
+                <p className="dialogue-next">{storyNode === "minglin_path_open" ? "讀完後按右上角 ✕，從安德烈右側繞過，沿道路前往議會庭。" : storyNode === "minglin_arrival" && activeNpcId === "andre" ? "回答安德烈的盤問。不知道怎麼回答？可以在右上角「詢問連線」向艾倫求助。" : !activeLandmark && activeNpcId === "dasso" && npcChoices.some(choice => choice.choice_id === "dasso_ask_1" || choice.choice_id === "dasso_tell_observation") ? "提示：告知達索你在聖火觀察到的現象。" : navigation?.objective}</p>
+                {(visibleChoices.length > 0 || dassoReportShortcut) && (
                   <div className="dialogue-choices" aria-label="可選行動">
+                    {dassoReportShortcut && <button type="button" disabled={!ready || busy} onClick={() => openDialogue("dasso")}>去告訴達索你看到的現象</button>}
                     {visibleChoices.map((choice) => (
                       <button key={choice.choice_id} className={`${trackedChoice===choice.choice_id ? "is-tracked" : ""} ${springInvestigation && ["study_spring_ash", "study_spring_echo"].includes(choice.choice_id) ? "spring-clue-choice" : ""}`} type="button" disabled={!ready || busy} onClick={() => selectChoice(choice)}>
                         {choice.label}
@@ -1007,6 +1027,8 @@ export default function Home() {
             </section>
           </div>
         )}
+
+        {openingDialogue && !introOpen && prologueQueue.length === 0 && <OpeningDialogue onComplete={() => setOpeningDialogue(false)} />}
 
         {restartConfirm && (
           <div className="game-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setRestartConfirm(false); }}>

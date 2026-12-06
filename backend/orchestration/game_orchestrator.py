@@ -395,6 +395,9 @@ class GameOrchestrator:
 
         if action.action_mode != ActionMode.DIALOGUE or not isinstance(self._story_planner, GatewayStoryPlanner):
             return authored_proposal
+        if choice.keep_authored_dialogue:
+            # 劇情關鍵台詞（例如安德烈初見、達索拒答）照寫好的內容說
+            return authored_proposal
         npc_id = choice.speaker_npc_id or choice.target_npc_id or action.target_npc_id
         if not npc_id:
             return authored_proposal

@@ -21,7 +21,7 @@ from backend.content.characters import (  # noqa: E402
     CHARACTER_DEFINITIONS,
     CHARACTER_PROFILES,
 )
-from backend.content.rag_corpus import public_knowledge_for_npc  # noqa: E402
+from backend.content.rag_corpus import reviewed_knowledge_for_npc  # noqa: E402
 from backend.generation.gateway import ModelStoryOutput, ModelTurnRequest  # noqa: E402
 from backend.schemas.content import NPCGenerationContext  # noqa: E402
 from backend.schemas.parsed_action import ParsedAction  # noqa: E402
@@ -523,7 +523,7 @@ def _request(case: EvaluationCase, turn_number: int) -> ModelTurnRequest:
             setting_version=definition.setting_version,
             public_profile=profile.model_dump(mode="json"),
             private_profile=definition.private_profile,
-            knowledge=public_knowledge_for_npc(
+            knowledge=reviewed_knowledge_for_npc(
                 case.npc_id,
                 current_turn=turn_number,
                 setting_version=definition.setting_version,
